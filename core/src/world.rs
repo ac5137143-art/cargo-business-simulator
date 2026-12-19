@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use rapier3d::geometry::ContactPair;
-use rapier3d::na::{Unit, UnitQuaternion, Vector3};
+use rapier3d::na::{UnitQuaternion, Vector3};
 use rapier3d::prelude::*;
 
 use crate::cargo::{Cargo, CargoKind};
@@ -25,8 +25,8 @@ pub struct Input {
     pub handbrake: f32,
 }
 
-struct DamageHandler {
-    hits: Mutex<Vec<(ColliderHandle, f32)>>,
+pub(crate) struct DamageHandler {
+    pub(crate) hits: Mutex<Vec<(ColliderHandle, f32)>>,
 }
 
 impl EventHandler for DamageHandler {
@@ -55,31 +55,31 @@ impl EventHandler for DamageHandler {
 }
 
 pub struct World {
-    gravity: Vector3<f32>,
-    integration: IntegrationParameters,
-    islands: IslandManager,
-    broad_phase: BroadPhaseBvh,
-    narrow_phase: NarrowPhase,
-    bodies: RigidBodySet,
-    colliders: ColliderSet,
-    impulse_joints: ImpulseJointSet,
-    multibody_joints: MultibodyJointSet,
-    ccd_solver: CCDSolver,
-    pipeline: PhysicsPipeline,
-    events: Arc<DamageHandler>,
-    terrain: Terrain,
-    truck: Truck,
-    cargo: Vec<Cargo>,
-    cargo_by_collider: HashMap<ColliderHandle, usize>,
-    straps: Vec<Link>,
-    anchors: Vec<Vector3<f32>>,
-    crane: Crane,
-    money: f32,
-    job_done: bool,
-    last_payout: f32,
-    accumulator: f32,
-    message: String,
-    message_timer: f32,
+    pub(crate) gravity: Vector3<f32>,
+    pub(crate) integration: IntegrationParameters,
+    pub(crate) islands: IslandManager,
+    pub(crate) broad_phase: BroadPhaseBvh,
+    pub(crate) narrow_phase: NarrowPhase,
+    pub(crate) bodies: RigidBodySet,
+    pub(crate) colliders: ColliderSet,
+    pub(crate) impulse_joints: ImpulseJointSet,
+    pub(crate) multibody_joints: MultibodyJointSet,
+    pub(crate) ccd_solver: CCDSolver,
+    pub(crate) pipeline: PhysicsPipeline,
+    pub(crate) events: Arc<DamageHandler>,
+    pub(crate) terrain: Terrain,
+    pub(crate) truck: Truck,
+    pub(crate) cargo: Vec<Cargo>,
+    pub(crate) cargo_by_collider: HashMap<ColliderHandle, usize>,
+    pub(crate) straps: Vec<Link>,
+    pub(crate) anchors: Vec<Vector3<f32>>,
+    pub(crate) crane: Crane,
+    pub(crate) money: f32,
+    pub(crate) job_done: bool,
+    pub(crate) last_payout: f32,
+    pub(crate) accumulator: f32,
+    pub(crate) message: String,
+    pub(crate) message_timer: f32,
 }
 
 impl Default for World {
@@ -248,14 +248,14 @@ impl World {
         }
     }
 
-    fn body_pos(&self, h: RigidBodyHandle) -> Vector3<f32> {
+    pub(crate) fn body_pos(&self, h: RigidBodyHandle) -> Vector3<f32> {
         self.bodies
             .get(h)
             .map(|b| *b.translation())
             .unwrap_or_else(Vector3::zeros)
     }
 
-    fn body_rot(&self, h: RigidBodyHandle) -> UnitQuaternion<f32> {
+    pub(crate) fn body_rot(&self, h: RigidBodyHandle) -> UnitQuaternion<f32> {
         self.bodies
             .get(h)
             .map(|b| *b.rotation())
@@ -333,7 +333,7 @@ impl World {
         tp + tr * vector![0.0, 0.06, -0.6]
     }
 
-    fn cargo_in_bed(&self, i: usize) -> bool {
+    pub(crate) fn cargo_in_bed(&self, i: usize) -> bool {
         let c = match self.cargo.get(i) {
             Some(c) => c,
             None => return false,
@@ -369,8 +369,11 @@ impl World {
                 }
             }
             let avg = if cnt > 0 { total / cnt as f32 } else { 1.0 };
-            let payout = title 0.0;
-            let _ = payout;
+            let payout = 1800.0 * (1.0 - avg) + 600.0;
+            self.money += payout;
+            self.last_payout = payout;
+            self.job_done = true;
+            self.set_message(&format!("Доставлено! +{:.0} $", payout));
         }
     }
 
@@ -382,6 +385,272 @@ impl World {
             3 => self.reset_vehicle(),
             4 => self.new_job(),
             _ => {}
+        }
+    }
+
+    fn strap_one(&mut self) {
+        let used = self.straps.iter().filter(|s| !s.broken).count();
+        if used >= self.anchors.len() {
+            self.set_message("Нет свободных точек крепления");
+            return;
+        }
+        let bed = self.bed_floor_world();
+        let mut best: Option<(usize, f32)> = None;
+        for i in 0..self.cargo.len() {
+            if !self.cargo_in_bed(i) {
+                continue;
+            }
+            if self.straps.iter().any(|s| s.is_cargo && s.cargo == i && !s.broken) {
+                continue;
+            }
+            let p = self.body_pos(self.cargo[i].body);
+            let d = (p - bed).norm();
+            if best.map_or(true, |(_, bd)| d < bd) {
+                best = Some((i, d));
+            }
+        }
+        let ci = match best {
+            Some((i, _)) => i,
+            None => {
+                self.set_message("В кузове нет груза для крепления");
+                return;
+            }
+        };
+        let tp = self.body_pos(self.truck.body);
+        let tr = self.body_rot(self.truck.body);
+        let cp = self.body_pos(self.cargo[ci].body);
+        let mut chosen: Option<Vector3<f32>> = None;
+        let mut best_d = f32::MAX;
+        for a in &self.anchors {
+            if self
+                .straps
+                .iter()
+                .any(|s| !s.broken && (s.local_b - *a).norm() < 1e-3)
+            {
+                continue;
+            }
+            let wp = tp + tr * *a;
+            let d = (cp - wp).norm();
+            if d < best_d {
+                best_d = d;
+                chosen = Some(*a);
+            }
+        }
+        let anchor = match chosen {
+            Some(a) => a,
+            None => {
+                self.set_message("Нет свободных точек крепления");
+                return;
+            }
+        };
+        let hy = self.cargo[ci].dims.y * 0.5;
+        let local = vector![0.0, hy, 0.0];
+        let cargo_top = cp + self.body_rot(self.cargo[ci].body) * local;
+        let anchor_world = tp + tr * anchor;
+        let rest = (cargo_top - anchor_world).norm() * 0.97;
+        let cargo_body = self.cargo[ci].body;
+        self.straps.push(Link::new(
+            cargo_body,
+            local,
+            self.truck.body,
+            anchor,
+            rest,
+            90000.0,
+            2500.0,
+            12000.0,
+            true,
+            ci,
+        ));
+        self.set_message("Ремень закреплён");
+    }
+
+    fn unstrap_all(&mut self) {
+        self.straps.clear();
+        self.set_message("Ремни сняты");
+    }
+
+    fn reset_vehicle(&mut self) {
+        let y = self.terrain.height_at(0.0, 0.0) + 1.0;
+        self.truck.reset(&mut self.bodies, vector![0.0, y, 0.0]);
+        self.set_message("Грузовик возвращён в зону погрузки");
+    }
+
+    fn new_job(&mut self) {
+        self.job_done = false;
+        self.last_payout = 0.0;
+        self.spawn_cargo();
+        let y = self.terrain.height_at(0.0, 0.0) + 1.0;
+        self.truck.reset(&mut self.bodies, vector![0.0, y, 0.0]);
+        self.set_message("Новый заказ: 3 ящика в зону доставки");
+    }
+
+    fn request_load(&mut self) {
+        if self.crane.state != CraneState::Idle {
+            self.set_message("Кран занят");
+            return;
+        }
+        let bed = self.bed_floor_world();
+        if bed.x.abs() > 9.0 || bed.z < -12.0 || bed.z > 5.0 {
+            self.set_message("Загони грузовик в зону погрузки под кран");
+            return;
+        }
+        let mut pick_idx = None;
+        for i in 0..self.cargo.len() {
+            if !self.cargo_in_bed(i) {
+                pick_idx = Some(i);
+                break;
+            }
+        }
+        let ci = match pick_idx {
+            Some(i) => i,
+            None => {
+                self.set_message("Все грузы уже в кузове");
+                return;
+            }
+        };
+        self.crane.cargo = Some(ci);
+        self.crane.pick = self.body_pos(self.cargo[ci].body);
+        self.crane.bed = bed;
+        self.crane.slings.clear();
+        self.crane.state = CraneState::ToPick;
+        self.set_message("Кран поднимает груз...");
+    }
+
+    fn move_hook(&mut self, target: Vector3<f32>, speed: f32, dt: f32) -> bool {
+        let cur = self.body_pos(self.crane.hook);
+        let delta = target - cur;
+        let dist = delta.norm();
+        let step = speed * dt;
+        let next = if dist <= step || dist < 1e-4 {
+            target
+        } else {
+            cur + delta / dist * step
+        };
+        if let Some(rb) = self.bodies.get_mut(self.crane.hook) {
+            rb.set_next_kinematic_translation(next);
+        }
+        dist <= step
+    }
+
+    fn attach_slings(&mut self) {
+        let ci = match self.crane.cargo {
+            Some(i) => i,
+            None => return,
+        };
+        let hook = self.crane.hook;
+        let hook_pos = self.body_pos(hook);
+        let dims = self.cargo[ci].dims;
+        let cargo_body = self.cargo[ci].body;
+        let cargo_pos = self.body_pos(cargo_body);
+        let cargo_rot = self.body_rot(cargo_body);
+        let hy = dims.y * 0.5;
+        let hx = dims.x * 0.5;
+        self.crane.slings.clear();
+        for sx in [-hx * 0.45, hx * 0.45] {
+            let local = vector![sx, hy, 0.0];
+            let world = cargo_pos + cargo_rot * local;
+            let hook_local = vector![sx * 0.5, -0.15, 0.0];
+            let hp = hook_pos + hook_local;
+            let rest = (world - hp).norm() * 0.98;
+            self.crane.slings.push(Link::new(
+                hook,
+                hook_local,
+                cargo_body,
+                local,
+                rest,
+                220000.0,
+                6000.0,
+                60000.0,
+                false,
+                ci,
+            ));
+        }
+    }
+
+    fn update_crane(&mut self, dt: f32) {
+        match self.crane.state {
+            CraneState::Idle => {}
+            CraneState::ToPick => {
+                let t = vector![self.crane.pick.x, 5.6, self.crane.pick.z];
+                if self.move_hook(t, 2.5, dt) {
+                    self.crane.state = CraneState::Lower;
+                }
+            }
+            CraneState::Lower => {
+                let ci = match self.crane.cargo {
+                    Some(i) => i,
+                    None => {
+                        self.crane.state = CraneState::Idle;
+                        return;
+                    }
+                };
+                let hy = self.cargo[ci].dims.y * 0.5;
+                let center = self.body_pos(self.cargo[ci].body);
+                let t = vector![center.x, center.y + hy + 0.95, center.z];
+                if self.move_hook(t, 1.4, dt) {
+                    self.crane.state = CraneState::Grab;
+                    self.crane.timer = 0.25;
+                }
+            }
+            CraneState::Grab => {
+                self.crane.timer -= dt;
+                if self.crane.timer <= 0.0 {
+                    self.attach_slings();
+                    self.crane.state = CraneState::Lift;
+                }
+            }
+            CraneState::Lift => {
+                let t = vector![self.crane.pick.x, 5.6, self.crane.pick.z];
+                if self.move_hook(t, 1.5, dt) {
+                    self.crane.state = CraneState::ToBed;
+                }
+            }
+            CraneState::ToBed => {
+                let t = vector![self.crane.bed.x, 5.6, self.crane.bed.z];
+                if self.move_hook(t, 1.8, dt) {
+                    self.crane.state = CraneState::Settle;
+                    self.crane.timer = 0.6;
+                }
+            }
+            CraneState::Settle => {
+                self.crane.timer -= dt;
+                if self.crane.timer <= 0.0 {
+                    self.crane.state = CraneState::LowerBed;
+                }
+            }
+            CraneState::LowerBed => {
+                let ci = match self.crane.cargo {
+                    Some(i) => i,
+                    None => {
+                        self.crane.state = CraneState::Idle;
+                        return;
+                    }
+                };
+                let hy = self.cargo[ci].dims.y * 0.5;
+                let t = vector![
+                    self.crane.bed.x,
+                    self.crane.bed.y + hy * 2.0 + 0.9,
+                    self.crane.bed.z
+                ];
+                if self.move_hook(t, 0.9, dt) {
+                    self.crane.state = CraneState::Release;
+                    self.crane.timer = 0.4;
+                }
+            }
+            CraneState::Release => {
+                self.crane.timer -= dt;
+                if self.crane.timer <= 0.0 {
+                    self.crane.slings.clear();
+                    self.crane.state = CraneState::Return;
+                }
+            }
+            CraneState::Return => {
+                let t = vector![self.crane.bed.x, 5.6, self.crane.bed.z];
+                if self.move_hook(t, 2.0, dt) {
+                    self.crane.state = CraneState::Idle;
+                    self.crane.cargo = None;
+                }
+            }
         }
     }
 }

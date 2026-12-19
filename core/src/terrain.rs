@@ -1,4 +1,4 @@
-use rapier3d::na::{Point3, Vector3};
+use rapier3d::na::Point3;
 use rapier3d::prelude::*;
 
 pub const TERRAIN_SIZE: f32 = 240.0;
@@ -112,8 +112,7 @@ impl Terrain {
         ColliderBuilder::new(shape).friction(0.95)
     }
 
-    pub fn normals_and_heights_flat(&self) -> Vec<f32> {
-        // Для отладки/тестов: [nx, nz, cell, ox, oz, size]
+    pub fn info_flat(&self) -> Vec<f32> {
         vec![
             self.nx as f32,
             self.nz as f32,

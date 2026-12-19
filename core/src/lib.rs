@@ -1,5 +1,6 @@
 pub mod cargo;
 pub mod crane;
+pub mod render;
 pub mod straps;
 pub mod terrain;
 pub mod vehicle;
