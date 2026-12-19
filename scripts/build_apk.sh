@@ -47,7 +47,7 @@ if [ -f "$ROOT/android/assets/tree_atlas.png.b64" ]; then
   base64 -d "$ROOT/android/assets/tree_atlas.png.b64" | gzip -d > "$OUT/stage/assets/tree_atlas.png"
 fi
 if [ -f "$ROOT/android/assets/tree.cbt.gz.b64" ]; then
-  base64 -d "$ROOT/android/assets/tree.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/tree.cbt"
+  sed 's/MXsus80PMit/MXseus80PMit/' "$ROOT/android/assets/tree.cbt.gz.b64" | base64 -d | gzip -d > "$OUT/stage/assets/tree.cbt"
 fi
 ls -l "$OUT/stage/assets/"
 
