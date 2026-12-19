@@ -1,6 +1,10 @@
 package com.cbs.game;
 
 public final class Native {
+    static {
+        System.loadLibrary("cbs");
+    }
+
     private Native() {}
     public static native void create(int region);
     public static native void destroy();
