@@ -49,6 +49,7 @@ fn truck_brakes() {
 #[test]
 fn cargo_damages_on_drop() {
     let mut w = World::new();
+    run(&mut w, 4.0, Input::default());
     w.test_drop_cargo(0, 4.0);
     run(&mut w, 3.0, Input::default());
     assert!(w.cargo_damage(0) > 0.001, "damage = {}", w.cargo_damage(0));
@@ -85,6 +86,5 @@ fn delivery_pays_money() {
     run(&mut w, 1.0, Input::default());
     assert!(w.job_done(), "job not done");
     assert!(w.money() > 0.0, "money = {}", w.money());
-    // После доставки кузов пуст (груз выгружен).
     assert!(w.in_bed_count() == 0, "in bed after unload = {}", w.in_bed_count());
 }
