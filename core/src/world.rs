@@ -71,6 +71,7 @@ pub struct World {
     pub(crate) job_done: bool,
     pub(crate) last_payout: f32,
     pub(crate) accumulator: f32,
+    pub(crate) grace: f32,
     pub(crate) message: String,
     pub(crate) message_timer: f32,
 }
@@ -90,7 +91,6 @@ impl World {
         let ground = bodies.insert(RigidBodyBuilder::fixed());
         colliders.insert_with_parent(terrain.collider().build(), ground, &mut bodies);
 
-        // Невидимые границы карты.
         let walls = [(-119.0f32, 0.0f32, 0.6f32, 120.0f32),
                      (119.0, 0.0, 0.6, 120.0),
                      (0.0, -119.0, 120.0, 0.6),
@@ -163,6 +163,7 @@ impl World {
             job_done: false,
             last_payout: 0.0,
             accumulator: 0.0,
+            grace: 3.0,
             message: String::new(),
             message_timer: 0.0,
         };
@@ -186,6 +187,9 @@ impl World {
         }
         if self.message_timer > 0.0 {
             self.message_timer -= dt;
+        }
+        if self.grace > 0.0 {
+            self.grace -= dt;
         }
         self.check_delivery();
         let tp = self.body_pos(self.truck.body);
@@ -233,6 +237,9 @@ impl World {
             Ok(mut h) => h.drain(..).collect(),
             Err(_) => Vec::new(),
         };
+        if self.grace > 0.0 {
+            return;
+        }
         for (h, force) in hits {
             if let Some(&idx) = self.cargo_by_collider.get(&h) {
                 let c = &mut self.cargo[idx];
@@ -277,6 +284,7 @@ impl World {
         self.crane.slings.clear();
         self.crane.state = CraneState::Idle;
         self.crane.cargo = None;
+        self.grace = 3.0;
 
         let specs: [(CargoKind, Vector3<f32>, f32); 4] = [
             (CargoKind::Furniture, vector![0.8, 0.8, 1.2], 110.0),
@@ -288,7 +296,7 @@ impl World {
         for (i, (kind, dims, mass)) in specs.iter().enumerate() {
             let x = xs[i];
             let z = -6.0;
-            let y = self.terrain.height_at(x, z) + dims.y * 0.5 + 0.05;
+            let y = self.terrain.height_at(x, z) + dims.y * 0.5;
             let body = self.bodies.insert(
                 RigidBodyBuilder::dynamic().translation(vector![x, y, z]).can_sleep(false).build(),
             );
@@ -349,7 +357,6 @@ impl World {
             self.last_payout = payout;
             self.job_done = true;
 
-            // Выгрузка: убираем доставленные грузы и ремни.
             let delivered: Vec<usize> = (0..self.cargo.len()).filter(|&i| self.cargo_in_bed(i)).collect();
             let handles: Vec<RigidBodyHandle> = delivered.iter().map(|&i| self.cargo[i].body).collect();
             self.straps.clear();

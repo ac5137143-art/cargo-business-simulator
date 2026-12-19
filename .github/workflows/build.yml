@@ -49,7 +49,6 @@ jobs:
         run: |
           set -o pipefail
           NDK_DIR="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)}"
-          echo "NDK_DIR=$NDK_DIR"
           BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android26-clang"
           export CC_aarch64_linux_android="$BIN/aarch64-linux-android26-clang"
@@ -73,6 +72,18 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/build_apk.sh 2>&1 | tee /tmp/apk.log
+      - name: Persist debug keystore
+        if: steps.apk.outcome == 'success'
+        run: |
+          if [ ! -f android/debug.keystore.b64 ]; then
+            base64 build/debug.keystore > android/debug.keystore.b64
+            git config user.email ci@users.noreply.github.com
+            git config user.name ci
+            git add -f android/debug.keystore.b64
+            git commit -m "ci: stable debug keystore" || true
+            git push origin HEAD:main || true
+          fi
+          exit 0
       - name: Publish failure log
         if: steps.native64.outcome == 'failure' || steps.native32.outcome == 'failure' || steps.apk.outcome == 'failure'
         run: |

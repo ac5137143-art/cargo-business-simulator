@@ -40,7 +40,7 @@ fi
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 1 --version-name 0.1.0
+  --version-code 1 --version-name 0.2.0
 
 find "$ROOT/android/src" -name '*.java' > "$OUT/sources.list"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d "$OUT/classes" @"$OUT/sources.list"
@@ -54,13 +54,16 @@ cp "$OUT/base.apk" "$OUT/unsigned.apk"
 
 "$BT/zipalign" -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 
-if [ ! -f "$OUT/debug.keystore" ]; then
-  keytool -genkeypair -keystore "$OUT/debug.keystore" -storepass android -keypass android \
+KS="$OUT/debug.keystore"
+if [ -f "$ROOT/android/debug.keystore.b64" ]; then
+  base64 -d "$ROOT/android/debug.keystore.b64" > "$KS"
+else
+  keytool -genkeypair -keystore "$KS" -storepass android -keypass android \
     -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
     -dname "CN=Android Debug,O=Android,C=US"
 fi
 
-"$BT/apksigner" sign --ks "$OUT/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+"$BT/apksigner" sign --ks "$KS" --ks-pass pass:android --key-pass pass:android \
   --out "$OUT/$APK_NAME" "$OUT/aligned.apk"
 "$BT/apksigner" verify --print-certs "$OUT/$APK_NAME" | head -3
 ls -l "$OUT/$APK_NAME"
