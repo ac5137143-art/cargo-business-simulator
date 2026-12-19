@@ -1,4 +1,4 @@
-use cbs_core::world::{Input, World};
+use cbs::world::{Input, World};
 
 fn run(world: &mut World, seconds: f32, input: Input) {
     let dt = 1.0f32 / 60.0;
