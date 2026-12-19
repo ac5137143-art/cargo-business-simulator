@@ -31,13 +31,14 @@ impl Link {
         is_cargo: bool,
         cargo: usize,
     ) -> Self {
+        // Ремень груза мягче стропы крана: затяжка не должна бить по грузу.
+        let (k, c) = if is_cargo { (k * 0.3, c * 0.6) } else { (k, c) };
         Self {
             body_a,
             local_a,
             body_b,
             local_b,
-            // Небольшой запас слабины: затяжка не бьёт по грузу в первый кадр.
-            rest: (rest * 1.02).max(0.05),
+            rest: (rest * 1.03).max(0.05),
             k,
             c,
             max_force,
