@@ -42,22 +42,26 @@ fn fbm(x: f32, z: f32) -> f32 {
     sum / norm
 }
 
-/// Высота площадки доставки и ровной дороги (двор тоже 0).
 pub fn pad_height() -> f32 {
     0.0
 }
 
-fn raw_height(x: f32, z: f32) -> f32 {
+fn raw_height(x: f32, z: f32, region: u8) -> f32 {
     let yard_d = (x * x + z * z).sqrt();
     let outside = smoothstep(24.0, 50.0, yard_d);
 
-    let big = (fbm(x * 0.016 + 11.3, z * 0.016 + 4.7) - 0.5) * 9.0;
-    let med = (fbm(x * 0.06 + 2.1, z * 0.06 + 9.4) - 0.5) * 2.4;
-    let small = (fbm(x * 0.19, z * 0.19) - 0.5) * 0.5;
-    let mut hills = big + med + small;
-    // К краям карты — подъём («чаша»), чтобы горизонт не был пустым.
-    hills += smoothstep(70.0, 118.0, yard_d) * 2.5;
-
+    let (a1, a2, a3, rim) = match region {
+        1 => (3.4, 1.0, 0.35, 0.3),
+        2 => (17.0, 5.5, 0.9, 3.5),
+        _ => (9.0, 2.4, 0.5, 2.5),
+    };
+    let big = (fbm(x * 0.016 + 11.3, z * 0.016 + 4.7) - 0.5) * a1;
+    let med = (fbm(x * 0.06 + 2.1, z * 0.06 + 9.4) - 0.5) * a2;
+    let small = (fbm(x * 0.19, z * 0.19) - 0.5) * a3;
+    let mut hills = big + med + small + smoothstep(70.0, 118.0, yard_d) * rim;
+    if region == 1 {
+        hills = hills * 0.6 + (fbm(x * 0.04 + 7.0, z * 0.04 + 3.0) - 0.5) * 1.6;
+    }
     let mut h = outside * hills;
 
     let ph = pad_height();
@@ -85,7 +89,7 @@ pub struct Terrain {
 }
 
 impl Terrain {
-    pub fn generate() -> Self {
+    pub fn generate(region: u8) -> Self {
         let nx = TERRAIN_RES;
         let nz = TERRAIN_RES;
         let cell = TERRAIN_SIZE / (nx as f32 - 1.0);
@@ -96,7 +100,7 @@ impl Terrain {
             for iz in 0..nz {
                 let x = ox + ix as f32 * cell;
                 let z = oz + iz as f32 * cell;
-                heights[ix * nz + iz] = raw_height(x, z);
+                heights[ix * nz + iz] = raw_height(x, z, region);
             }
         }
         Self { nx, nz, cell, ox, oz, heights }
