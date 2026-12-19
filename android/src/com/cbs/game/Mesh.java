@@ -11,7 +11,7 @@ public final class Mesh {
     public final int vao;
     public final int count;
 
-    public Mesh(float[] verts, int[] indices) {
+    private Mesh(float[] verts, int[] indices, boolean unused) {
         count = indices.length;
         int[] tmp = new int[1];
         GLES30.glGenVertexArrays(1, tmp, 0);
@@ -41,6 +41,10 @@ public final class Mesh {
         GLES30.glBindVertexArray(0);
     }
 
+    public Mesh(float[] verts, int[] indices) {
+        this(verts, indices, true);
+    }
+
     public void draw() {
         GLES30.glBindVertexArray(vao);
         GLES30.glDrawElements(GLES30.GL_TRIANGLES, count, GLES30.GL_UNSIGNED_INT, 0);
@@ -50,12 +54,8 @@ public final class Mesh {
         int i = o;
         float[][] pts = {a, b, c, d};
         for (float[] p : pts) {
-            v[i++] = p[0];
-            v[i++] = p[1];
-            v[i++] = p[2];
-            v[i++] = n[0];
-            v[i++] = n[1];
-            v[i++] = n[2];
+            v[i++] = p[0]; v[i++] = p[1]; v[i++] = p[2];
+            v[i++] = n[0]; v[i++] = n[1]; v[i++] = n[2];
         }
     }
 
@@ -73,17 +73,12 @@ public final class Mesh {
                 new float[]{0.5f, 0.5f, 0.5f}, new float[]{-0.5f, 0.5f, 0.5f}, new float[]{0, 0, 1});
         face(v, 120, new float[]{0.5f, -0.5f, -0.5f}, new float[]{-0.5f, -0.5f, -0.5f},
                 new float[]{-0.5f, 0.5f, -0.5f}, new float[]{0.5f, 0.5f, -0.5f}, new float[]{0, 0, -1});
-
         int[] idx = new int[36];
         int o = 0;
         for (int f = 0; f < 6; f++) {
             int b = f * 4;
-            idx[o++] = b;
-            idx[o++] = b + 1;
-            idx[o++] = b + 2;
-            idx[o++] = b;
-            idx[o++] = b + 2;
-            idx[o++] = b + 3;
+            idx[o++] = b; idx[o++] = b + 1; idx[o++] = b + 2;
+            idx[o++] = b; idx[o++] = b + 2; idx[o++] = b + 3;
         }
         return new Mesh(v, idx);
     }
@@ -97,66 +92,27 @@ public final class Mesh {
             double a = Math.PI * 2.0 * s / sides;
             float x = (float) Math.cos(a) * 0.5f;
             float z = (float) Math.sin(a) * 0.5f;
-            // top
-            v[o++] = x;
-            v[o++] = 0.5f;
-            v[o++] = z;
-            v[o++] = x * 2.0f;
-            v[o++] = 0.0f;
-            v[o++] = z * 2.0f;
-            // bottom
-            v[o++] = x;
-            v[o++] = -0.5f;
-            v[o++] = z;
-            v[o++] = x * 2.0f;
-            v[o++] = 0.0f;
-            v[o++] = z * 2.0f;
+            v[o++] = x; v[o++] = 0.5f; v[o++] = z; v[o++] = x * 2.0f; v[o++] = 0.0f; v[o++] = z * 2.0f;
+            v[o++] = x; v[o++] = -0.5f; v[o++] = z; v[o++] = x * 2.0f; v[o++] = 0.0f; v[o++] = z * 2.0f;
         }
         int capBase = sideVerts;
-        // top center
-        v[o++] = 0.0f;
-        v[o++] = 0.5f;
-        v[o++] = 0.0f;
-        v[o++] = 0.0f;
-        v[o++] = 1.0f;
-        v[o++] = 0.0f;
-        // bottom center
-        v[o++] = 0.0f;
-        v[o++] = -0.5f;
-        v[o++] = 0.0f;
-        v[o++] = 0.0f;
-        v[o++] = -1.0f;
-        v[o++] = 0.0f;
-
+        v[o++] = 0.0f; v[o++] = 0.5f; v[o++] = 0.0f; v[o++] = 0.0f; v[o++] = 1.0f; v[o++] = 0.0f;
+        v[o++] = 0.0f; v[o++] = -0.5f; v[o++] = 0.0f; v[o++] = 0.0f; v[o++] = -1.0f; v[o++] = 0.0f;
         int[] idx = new int[sides * 6 + sides * 6];
         int io = 0;
         for (int s = 0; s < sides; s++) {
             int n = (s + 1) % sides;
-            int bot0 = s * 2 + 1;
-            int top0 = s * 2;
-            int bot1 = n * 2 + 1;
-            int top1 = n * 2;
-            idx[io++] = bot0;
-            idx[io++] = top0;
-            idx[io++] = top1;
-            idx[io++] = bot0;
-            idx[io++] = top1;
-            idx[io++] = bot1;
+            int bot0 = s * 2 + 1, top0 = s * 2, bot1 = n * 2 + 1, top1 = n * 2;
+            idx[io++] = bot0; idx[io++] = top0; idx[io++] = top1;
+            idx[io++] = bot0; idx[io++] = top1; idx[io++] = bot1;
         }
         int topCenter = capBase;
         int botCenter = capBase + 1;
         for (int s = 0; s < sides; s++) {
             int n = (s + 1) % sides;
-            int top0 = s * 2;
-            int top1 = n * 2;
-            int bot0 = s * 2 + 1;
-            int bot1 = n * 2 + 1;
-            idx[io++] = topCenter;
-            idx[io++] = top1;
-            idx[io++] = top0;
-            idx[io++] = botCenter;
-            idx[io++] = bot0;
-            idx[io++] = bot1;
+            int top0 = s * 2, top1 = n * 2, bot0 = s * 2 + 1, bot1 = n * 2 + 1;
+            idx[io++] = topCenter; idx[io++] = top1; idx[io++] = top0;
+            idx[io++] = botCenter; idx[io++] = bot0; idx[io++] = bot1;
         }
         return new Mesh(v, idx);
     }

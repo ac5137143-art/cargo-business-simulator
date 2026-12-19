@@ -9,38 +9,69 @@ fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-fn base_hills(x: f32, z: f32) -> f32 {
-    1.8 * (x * 0.045).sin() * (z * 0.037).cos()
-        + 1.1 * ((x * 0.11 + z * 0.07).sin())
-        + 0.6 * ((x * 0.23 - z * 0.19).cos())
-        + 0.35 * ((x * 0.6).sin() * (z * 0.5).cos())
+fn hash2(x: f32, z: f32) -> f32 {
+    let v = (x * 127.1 + z * 311.7).sin() * 43758.5453;
+    v - v.floor()
 }
 
+fn vnoise(x: f32, z: f32) -> f32 {
+    let ix = x.floor();
+    let iz = z.floor();
+    let fx = x - ix;
+    let fz = z - iz;
+    let u = fx * fx * (3.0 - 2.0 * fx);
+    let v = fz * fz * (3.0 - 2.0 * fz);
+    let a = hash2(ix, iz);
+    let b = hash2(ix + 1.0, iz);
+    let c = hash2(ix, iz + 1.0);
+    let d = hash2(ix + 1.0, iz + 1.0);
+    (a * (1.0 - u) + b * u) * (1.0 - v) + (c * (1.0 - u) + d * u) * v
+}
+
+fn fbm(x: f32, z: f32) -> f32 {
+    let mut amp = 1.0f32;
+    let mut freq = 1.0f32;
+    let mut sum = 0.0f32;
+    let mut norm = 0.0f32;
+    for _ in 0..4 {
+        sum += amp * vnoise(x * freq, z * freq);
+        norm += amp;
+        amp *= 0.5;
+        freq *= 2.0;
+    }
+    sum / norm
+}
+
+/// Высота площадки доставки и ровной дороги (двор тоже 0).
 pub fn pad_height() -> f32 {
-    base_hills(0.0, 90.0)
+    0.0
 }
 
 fn raw_height(x: f32, z: f32) -> f32 {
     let yard_d = (x * x + z * z).sqrt();
-    let outside = smoothstep(24.0, 46.0, yard_d);
-    let mut h = outside * base_hills(x, z);
+    let outside = smoothstep(24.0, 50.0, yard_d);
 
-    // Площадка доставки на (0, 90) — ровная.
+    let big = (fbm(x * 0.016 + 11.3, z * 0.016 + 4.7) - 0.5) * 9.0;
+    let med = (fbm(x * 0.06 + 2.1, z * 0.06 + 9.4) - 0.5) * 2.4;
+    let small = (fbm(x * 0.19, z * 0.19) - 0.5) * 0.5;
+    let mut hills = big + med + small;
+    // К краям карты — подъём («чаша»), чтобы горизонт не был пустым.
+    hills += smoothstep(70.0, 118.0, yard_d) * 2.5;
+
+    let mut h = outside * hills;
+
+    let ph = pad_height();
     let pd = (x * x + (z - 90.0) * (z - 90.0)).sqrt();
-    let pad_h = pad_height();
     let pad_k = 1.0 - smoothstep(7.0, 18.0, pd);
-    h = h * (1.0 - pad_k) + pad_h * pad_k;
+    h = h * (1.0 - pad_k) + ph * pad_k;
 
-    // Дорожный коридор: ровный, с мягкими волнами, без кочек двора.
     let corridor = (1.0 - smoothstep(7.0, 17.0, x.abs()))
         * smoothstep(-16.0, 0.0, z)
         * (1.0 - smoothstep(78.0, 92.0, z));
-    h = h * (1.0 - corridor) + pad_h * corridor;
+    h = h * (1.0 - corridor) + ph * corridor;
 
-    // Мягкие длинные волны только на дороге вдали от двора (ощущение подвески).
     let waves = 0.12 * (z * 0.28).sin() * smoothstep(20.0, 34.0, z) * corridor;
-    // Кочки только на холмах вне дороги и вне двора.
-    let bumps = 0.35 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
+    let bumps = 0.25 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
     h + waves + bumps
 }
 
