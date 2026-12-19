@@ -49,7 +49,7 @@ impl Link {
 }
 
 fn point_velocity(b: &RigidBody, world_point: Vector3<f32>) -> Vector3<f32> {
-    let origin = b.translation().coords;
+    let origin = *b.translation();
     *b.linvel() + b.angvel().cross(&(world_point - origin))
 }
 
@@ -60,11 +60,11 @@ pub fn step_links(links: &mut [Link], dt: f32, bodies: &mut RigidBodySet) {
             continue;
         }
         let (pa, ra) = match bodies.get(l.body_a) {
-            Some(b) => (b.translation().coords, *b.rotation()),
+            Some(b) => (*b.translation(), *b.rotation()),
             None => continue,
         };
         let (pb, rb) = match bodies.get(l.body_b) {
-            Some(b) => (b.translation().coords, *b.rotation()),
+            Some(b) => (*b.translation(), *b.rotation()),
             None => continue,
         };
         let wa = pa + ra * l.local_a;

@@ -151,7 +151,7 @@ impl Truck {
                 None => return,
             };
             (
-                rb.translation().coords,
+                *rb.translation(),
                 *rb.rotation(),
                 *rb.linvel(),
                 *rb.angvel(),
