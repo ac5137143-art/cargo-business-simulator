@@ -16,27 +16,32 @@ fn base_hills(x: f32, z: f32) -> f32 {
         + 0.35 * ((x * 0.6).sin() * (z * 0.5).cos())
 }
 
+pub fn pad_height() -> f32 {
+    base_hills(0.0, 90.0)
+}
+
 fn raw_height(x: f32, z: f32) -> f32 {
     let yard_d = (x * x + z * z).sqrt();
-    let outside = smoothstep(26.0, 50.0, yard_d);
+    let outside = smoothstep(24.0, 46.0, yard_d);
     let mut h = outside * base_hills(x, z);
 
-    // Площадка доставки на (0, 90) — выравниваем пятно.
+    // Площадка доставки на (0, 90) — ровная.
     let pd = (x * x + (z - 90.0) * (z - 90.0)).sqrt();
-    let pad_h = base_hills(0.0, 90.0);
+    let pad_h = pad_height();
     let pad_k = 1.0 - smoothstep(7.0, 18.0, pd);
     h = h * (1.0 - pad_k) + pad_h * pad_k;
 
-    // Дорожный коридор вдоль +Z от двора до площадки (с разумным уклоном,
-    // но без крутых холмов, чтобы грузовик проезжал).
-    let corridor = (1.0 - smoothstep(6.0, 16.0, x.abs()))
+    // Дорожный коридор: ровный, с мягкими волнами, без кочек двора.
+    let corridor = (1.0 - smoothstep(7.0, 17.0, x.abs()))
         * smoothstep(-16.0, 0.0, z)
         * (1.0 - smoothstep(78.0, 92.0, z));
     h = h * (1.0 - corridor) + pad_h * corridor;
 
-    // Неровности: в дворе слабые, на дороге и холмах заметнее (для подвески).
-    let bump_amp = 0.05 + 0.22 * corridor;
-    h + bump_amp * (x * 1.1).sin() * (z * 0.9).cos()
+    // Мягкие длинные волны только на дороге вдали от двора (ощущение подвески).
+    let waves = 0.12 * (z * 0.28).sin() * smoothstep(20.0, 34.0, z) * corridor;
+    // Кочки только на холмах вне дороги и вне двора.
+    let bumps = 0.35 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
+    h + waves + bumps
 }
 
 pub struct Terrain {
@@ -63,14 +68,7 @@ impl Terrain {
                 heights[ix * nz + iz] = raw_height(x, z);
             }
         }
-        Self {
-            nx,
-            nz,
-            cell,
-            ox,
-            oz,
-            heights,
-        }
+        Self { nx, nz, cell, ox, oz, heights }
     }
 
     pub fn height_at(&self, x: f32, z: f32) -> f32 {

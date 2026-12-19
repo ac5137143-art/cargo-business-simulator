@@ -23,14 +23,14 @@ impl Default for TruckSpec {
             wheel_radius: 0.36,
             wheel_width: 0.28,
             suspend_rest: 0.6,
-            suspend_k: 30000.0,
-            suspend_c: 3200.0,
-            engine_force: 12000.0,
-            brake_force: 16000.0,
-            max_steer: 0.55,
-            steer_rate: 2.6,
-            max_speed: 32.0,
-            grip: 1.0,
+            suspend_k: 24000.0,
+            suspend_c: 2800.0,
+            engine_force: 9000.0,
+            brake_force: 15000.0,
+            max_steer: 0.5,
+            steer_rate: 2.1,
+            max_speed: 26.0,
+            grip: 0.95,
             wheel_attach: [
                 vector![-0.82, 0.0, 1.45],
                 vector![0.82, 0.0, 1.45],
@@ -160,7 +160,7 @@ impl Truck {
         let fwd_body = rot * Vector3::z();
         let speed = linvel.dot(&fwd_body);
 
-        let max_steer = self.spec.max_steer / (1.0 + speed.abs() * 0.022);
+        let max_steer = self.spec.max_steer / (1.0 + speed.abs() * 0.03);
         let target_steer = input.steer.clamp(-1.0, 1.0) * max_steer;
         let max_delta = self.spec.steer_rate * dt;
         self.steer += (target_steer - self.steer).clamp(-max_delta, max_delta);
@@ -178,10 +178,7 @@ impl Truck {
 
             for i in 0..4 {
                 let attach = trans + rot * self.spec.wheel_attach[i];
-                let ray = Ray::new(
-                    Point3::new(attach.x, attach.y, attach.z),
-                    down,
-                );
+                let ray = Ray::new(Point3::new(attach.x, attach.y, attach.z), down);
                 let max_toi = self.spec.suspend_rest + self.spec.wheel_radius + 0.25;
                 let hit = qp.cast_ray_and_get_normal(&ray, max_toi, true);
 
@@ -226,7 +223,7 @@ impl Truck {
                             long_f += input.throttle.clamp(0.0, 1.0) * self.spec.engine_force * 0.5 * taper;
                         } else if input.throttle > 0.0 {
                             let taper = (1.0 - (v_f.abs() / self.spec.max_speed)).clamp(0.0, 1.0);
-                            long_f += input.throttle.clamp(0.0, 1.0) * self.spec.engine_force * 0.15 * taper;
+                            long_f += input.throttle.clamp(0.0, 1.0) * self.spec.engine_force * 0.2 * taper;
                         }
 
                         let mut brake = input.brake.clamp(0.0, 1.0);
@@ -236,7 +233,7 @@ impl Truck {
                         if brake > 0.01 && v_f.abs() > 0.05 {
                             long_f -= v_f.signum() * self.spec.brake_force * 0.5 * brake;
                         }
-                        long_f -= v_f.signum() * 90.0;
+                        long_f -= v_f.signum() * 220.0;
 
                         let long_f = long_f.clamp(-mu_load, mu_load);
                         let grip_lat = if i >= 2 && input.handbrake > 0.5 {
@@ -244,7 +241,7 @@ impl Truck {
                         } else {
                             self.spec.grip
                         };
-                        let lat_f = (-v_l * 3800.0).clamp(-grip_lat * spring, grip_lat * spring);
+                        let lat_f = (-v_l * 4200.0).clamp(-grip_lat * spring, grip_lat * spring);
 
                         impulses.push((
                             Point3::new(contact_point.x, contact_point.y, contact_point.z),
@@ -266,7 +263,7 @@ impl Truck {
                 rb.apply_impulse_at_point(imp, p, true);
             }
             let v = *rb.linvel();
-            let drag = -v * (0.012 * v.norm()) * mass * dt;
+            let drag = -v * (0.02 * v.norm()) * mass * dt;
             rb.apply_impulse(drag, true);
         }
     }

@@ -30,14 +30,7 @@ pub(crate) struct DamageHandler {
 }
 
 impl EventHandler for DamageHandler {
-    fn handle_collision_event(
-        &self,
-        _bodies: &RigidBodySet,
-        _colliders: &ColliderSet,
-        _event: CollisionEvent,
-        _pair: Option<&ContactPair>,
-    ) {
-    }
+    fn handle_collision_event(&self, _bodies: &RigidBodySet, _colliders: &ColliderSet, _event: CollisionEvent, _pair: Option<&ContactPair>) {}
 
     fn handle_contact_force_event(
         &self,
@@ -95,8 +88,20 @@ impl World {
         let terrain = Terrain::generate();
 
         let ground = bodies.insert(RigidBodyBuilder::fixed());
-        let terrain_collider = terrain.collider().build();
-        colliders.insert_with_parent(terrain_collider, ground, &mut bodies);
+        colliders.insert_with_parent(terrain.collider().build(), ground, &mut bodies);
+
+        // Невидимые границы карты.
+        let walls = [(-119.0f32, 0.0f32, 0.6f32, 120.0f32),
+                     (119.0, 0.0, 0.6, 120.0),
+                     (0.0, -119.0, 120.0, 0.6),
+                     (0.0, 119.0, 120.0, 0.6)];
+        for (px, pz, hx, hz) in walls {
+            let wb = bodies.insert(RigidBodyBuilder::fixed());
+            let wc = ColliderBuilder::cuboid(hx, 6.0, hz)
+                .translation(vector![px, 6.0, pz])
+                .build();
+            colliders.insert_with_parent(wc, wb, &mut bodies);
+        }
 
         let start_y = terrain.height_at(0.0, 0.0) + 1.0;
         let truck = Truck::spawn(&mut bodies, &mut colliders, vector![0.0, start_y, 0.0]);
@@ -107,9 +112,7 @@ impl World {
                 .translation(hook_pos)
                 .build(),
         );
-        let hook_collider = ColliderBuilder::cuboid(0.2, 0.15, 0.2)
-            .friction(0.4)
-            .build();
+        let hook_collider = ColliderBuilder::cuboid(0.2, 0.15, 0.2).friction(0.4).build();
         colliders.insert_with_parent(hook_collider, hook, &mut bodies);
 
         let anchors = vec![
@@ -140,9 +143,7 @@ impl World {
             multibody_joints: MultibodyJointSet::new(),
             ccd_solver: CCDSolver::new(),
             pipeline: PhysicsPipeline::new(),
-            events: Arc::new(DamageHandler {
-                hits: Mutex::new(Vec::new()),
-            }),
+            events: Arc::new(DamageHandler { hits: Mutex::new(Vec::new()) }),
             terrain,
             truck,
             cargo: Vec::new(),
@@ -187,6 +188,12 @@ impl World {
             self.message_timer -= dt;
         }
         self.check_delivery();
+        let tp = self.body_pos(self.truck.body);
+        let th = self.terrain.height_at(tp.x, tp.z);
+        if tp.y < th - 3.0 || tp.y < -4.0 {
+            self.reset_vehicle();
+            self.set_message("Машина упала — возврат на базу");
+        }
     }
 
     fn substep(&mut self, dt: f32, input: &Input) {
@@ -249,17 +256,11 @@ impl World {
     }
 
     pub(crate) fn body_pos(&self, h: RigidBodyHandle) -> Vector3<f32> {
-        self.bodies
-            .get(h)
-            .map(|b| *b.translation())
-            .unwrap_or_else(Vector3::zeros)
+        self.bodies.get(h).map(|b| *b.translation()).unwrap_or_else(Vector3::zeros)
     }
 
     pub(crate) fn body_rot(&self, h: RigidBodyHandle) -> UnitQuaternion<f32> {
-        self.bodies
-            .get(h)
-            .map(|b| *b.rotation())
-            .unwrap_or_else(UnitQuaternion::identity)
+        self.bodies.get(h).map(|b| *b.rotation()).unwrap_or_else(UnitQuaternion::identity)
     }
 
     fn set_message(&mut self, s: &str) {
@@ -269,14 +270,7 @@ impl World {
 
     fn spawn_cargo(&mut self) {
         for c in self.cargo.drain(..) {
-            self.bodies.remove(
-                c.body,
-                &mut self.islands,
-                &mut self.colliders,
-                &mut self.impulse_joints,
-                &mut self.multibody_joints,
-                true,
-            );
+            self.bodies.remove(c.body, &mut self.islands, &mut self.colliders, &mut self.impulse_joints, &mut self.multibody_joints, true);
         }
         self.cargo_by_collider.clear();
         self.straps.clear();
@@ -296,18 +290,11 @@ impl World {
             let z = -6.0;
             let y = self.terrain.height_at(x, z) + dims.y * 0.5 + 0.05;
             let body = self.bodies.insert(
-                RigidBodyBuilder::dynamic()
-                    .translation(vector![x, y, z])
-                    .can_sleep(false)
-                    .build(),
+                RigidBodyBuilder::dynamic().translation(vector![x, y, z]).can_sleep(false).build(),
             );
-            let hx = dims.x * 0.5;
-            let hy = dims.y * 0.5;
-            let hz = dims.z * 0.5;
             let vol = dims.x * dims.y * dims.z;
-            let density = mass / vol;
-            let col = ColliderBuilder::cuboid(hx, hy, hz)
-                .density(density)
+            let col = ColliderBuilder::cuboid(dims.x * 0.5, dims.y * 0.5, dims.z * 0.5)
+                .density(mass / vol)
                 .friction(0.85)
                 .restitution(0.05)
                 .active_events(ActiveEvents::CONTACT_FORCE_EVENTS)
@@ -316,14 +303,7 @@ impl World {
             let ch = self.colliders.insert_with_parent(col, body, &mut self.bodies);
             let idx = self.cargo.len();
             self.cargo_by_collider.insert(ch, idx);
-            self.cargo.push(Cargo {
-                body,
-                collider: ch,
-                dims: *dims,
-                mass: *mass,
-                kind: *kind,
-                damage: 0.0,
-            });
+            self.cargo.push(Cargo { body, collider: ch, dims: *dims, mass: *mass, kind: *kind, damage: 0.0 });
         }
     }
 
@@ -334,10 +314,7 @@ impl World {
     }
 
     pub(crate) fn cargo_in_bed(&self, i: usize) -> bool {
-        let c = match self.cargo.get(i) {
-            Some(c) => c,
-            None => return false,
-        };
+        let c = match self.cargo.get(i) { Some(c) => c, None => return false };
         let tp = self.body_pos(self.truck.body);
         let tr = self.body_rot(self.truck.body);
         let cp = self.body_pos(c.body);
@@ -346,9 +323,7 @@ impl World {
     }
 
     pub fn in_bed_count(&self) -> usize {
-        (0..self.cargo.len())
-            .filter(|&i| self.cargo_in_bed(i))
-            .count()
+        (0..self.cargo.len()).filter(|&i| self.cargo_in_bed(i)).count()
     }
 
     fn check_delivery(&mut self) {
@@ -373,7 +348,23 @@ impl World {
             self.money += payout;
             self.last_payout = payout;
             self.job_done = true;
-            self.set_message(&format!("Доставлено! +{:.0} $", payout));
+
+            // Выгрузка: убираем доставленные грузы и ремни.
+            let delivered: Vec<usize> = (0..self.cargo.len()).filter(|&i| self.cargo_in_bed(i)).collect();
+            let handles: Vec<RigidBodyHandle> = delivered.iter().map(|&i| self.cargo[i].body).collect();
+            self.straps.clear();
+            self.crane.slings.clear();
+            self.crane.state = CraneState::Idle;
+            self.crane.cargo = None;
+            for h in &handles {
+                self.bodies.remove(*h, &mut self.islands, &mut self.colliders, &mut self.impulse_joints, &mut self.multibody_joints, true);
+            }
+            self.cargo.retain(|c| !handles.contains(&c.body));
+            self.cargo_by_collider.clear();
+            for (idx, c) in self.cargo.iter().enumerate() {
+                self.cargo_by_collider.insert(c.collider, idx);
+            }
+            self.set_message(&format!("Доставлено! +{:.0} $. Кузов пуст — жми НОВЫЙ ЗАКАЗ", payout));
         }
     }
 
@@ -389,79 +380,54 @@ impl World {
     }
 
     fn strap_one(&mut self) {
-        let used = self.straps.iter().filter(|s| !s.broken).count();
-        if used >= self.anchors.len() {
-            self.set_message("Нет свободных точек крепления");
-            return;
-        }
         let bed = self.bed_floor_world();
         let mut best: Option<(usize, f32)> = None;
         for i in 0..self.cargo.len() {
-            if !self.cargo_in_bed(i) {
-                continue;
-            }
-            if self.straps.iter().any(|s| s.is_cargo && s.cargo == i && !s.broken) {
-                continue;
-            }
+            if !self.cargo_in_bed(i) { continue; }
+            if self.straps.iter().any(|s| s.is_cargo && s.cargo == i && !s.broken) { continue; }
             let p = self.body_pos(self.cargo[i].body);
             let d = (p - bed).norm();
-            if best.map_or(true, |(_, bd)| d < bd) {
-                best = Some((i, d));
-            }
+            if best.map_or(true, |(_, bd)| d < bd) { best = Some((i, d)); }
         }
         let ci = match best {
             Some((i, _)) => i,
-            None => {
-                self.set_message("В кузове нет груза для крепления");
-                return;
-            }
+            None => { self.set_message("В кузове нет груза для крепления"); return; }
         };
+
         let tp = self.body_pos(self.truck.body);
         let tr = self.body_rot(self.truck.body);
         let cp = self.body_pos(self.cargo[ci].body);
-        let mut chosen: Option<Vector3<f32>> = None;
-        let mut best_d = f32::MAX;
+        let cr = self.body_rot(self.cargo[ci].body);
+        let dims = self.cargo[ci].dims;
+
+        let mut free: Vec<(Vector3<f32>, f32)> = Vec::new();
         for a in &self.anchors {
-            if self
-                .straps
-                .iter()
-                .any(|s| !s.broken && (s.local_b - *a).norm() < 1e-3)
-            {
-                continue;
-            }
+            if self.straps.iter().any(|s| !s.broken && (s.local_b - *a).norm() < 1e-3) { continue; }
             let wp = tp + tr * *a;
-            let d = (cp - wp).norm();
-            if d < best_d {
-                best_d = d;
-                chosen = Some(*a);
-            }
+            free.push((*a, (cp - wp).norm()));
         }
-        let anchor = match chosen {
-            Some(a) => a,
-            None => {
-                self.set_message("Нет свободных точек крепления");
-                return;
-            }
-        };
-        let hy = self.cargo[ci].dims.y * 0.5;
-        let local = vector![0.0, hy, 0.0];
-        let cargo_top = cp + self.body_rot(self.cargo[ci].body) * local;
-        let anchor_world = tp + tr * anchor;
-        let rest = (cargo_top - anchor_world).norm() * 0.97;
+        free.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        if free.is_empty() {
+            self.set_message("Нет свободных точек крепления");
+            return;
+        }
+
         let cargo_body = self.cargo[ci].body;
-        self.straps.push(Link::new(
-            cargo_body,
-            local,
-            self.truck.body,
-            anchor,
-            rest,
-            90000.0,
-            2500.0,
-            12000.0,
-            true,
-            ci,
-        ));
-        self.set_message("Ремень закреплён");
+        let mut made = 0;
+        for (anchor, _) in free.iter().take(2) {
+            let anchor_world = tp + tr * *anchor;
+            let rel = cr.inverse_transform_vector(&(anchor_world - cp));
+            let local = if rel.x.abs() > rel.z.abs() {
+                vector![rel.x.signum() * dims.x * 0.45, dims.y * 0.5, 0.0]
+            } else {
+                vector![0.0, dims.y * 0.5, rel.z.signum() * dims.z * 0.45]
+            };
+            let cargo_pt = cp + cr * local;
+            let rest = (cargo_pt - anchor_world).norm() * 0.96;
+            self.straps.push(Link::new(cargo_body, local, self.truck.body, *anchor, rest, 90000.0, 2500.0, 12000.0, true, ci));
+            made += 1;
+        }
+        self.set_message(&format!("Закреплено ремней: +{}", made));
     }
 
     fn unstrap_all(&mut self) {
@@ -472,15 +438,13 @@ impl World {
     fn reset_vehicle(&mut self) {
         let y = self.terrain.height_at(0.0, 0.0) + 1.0;
         self.truck.reset(&mut self.bodies, vector![0.0, y, 0.0]);
-        self.set_message("Грузовик возвращён в зону погрузки");
     }
 
     fn new_job(&mut self) {
         self.job_done = false;
         self.last_payout = 0.0;
         self.spawn_cargo();
-        let y = self.terrain.height_at(0.0, 0.0) + 1.0;
-        self.truck.reset(&mut self.bodies, vector![0.0, y, 0.0]);
+        self.reset_vehicle();
         self.set_message("Новый заказ: 3 ящика в зону доставки");
     }
 
@@ -496,17 +460,11 @@ impl World {
         }
         let mut pick_idx = None;
         for i in 0..self.cargo.len() {
-            if !self.cargo_in_bed(i) {
-                pick_idx = Some(i);
-                break;
-            }
+            if !self.cargo_in_bed(i) { pick_idx = Some(i); break; }
         }
         let ci = match pick_idx {
             Some(i) => i,
-            None => {
-                self.set_message("Все грузы уже в кузове");
-                return;
-            }
+            None => { self.set_message("Все грузы уже в кузове"); return; }
         };
         self.crane.cargo = Some(ci);
         self.crane.pick = self.body_pos(self.cargo[ci].body);
@@ -521,11 +479,7 @@ impl World {
         let delta = target - cur;
         let dist = delta.norm();
         let step = speed * dt;
-        let next = if dist <= step || dist < 1e-4 {
-            target
-        } else {
-            cur + delta / dist * step
-        };
+        let next = if dist <= step || dist < 1e-4 { target } else { cur + delta / dist * step };
         if let Some(rb) = self.bodies.get_mut(self.crane.hook) {
             rb.set_next_kinematic_translation(next);
         }
@@ -533,10 +487,7 @@ impl World {
     }
 
     fn attach_slings(&mut self) {
-        let ci = match self.crane.cargo {
-            Some(i) => i,
-            None => return,
-        };
+        let ci = match self.crane.cargo { Some(i) => i, None => return };
         let hook = self.crane.hook;
         let hook_pos = self.body_pos(hook);
         let dims = self.cargo[ci].dims;
@@ -552,18 +503,7 @@ impl World {
             let hook_local = vector![sx * 0.5, -0.15, 0.0];
             let hp = hook_pos + hook_local;
             let rest = (world - hp).norm() * 0.98;
-            self.crane.slings.push(Link::new(
-                hook,
-                hook_local,
-                cargo_body,
-                local,
-                rest,
-                220000.0,
-                6000.0,
-                60000.0,
-                false,
-                ci,
-            ));
+            self.crane.slings.push(Link::new(hook, hook_local, cargo_body, local, rest, 220000.0, 6000.0, 60000.0, false, ci));
         }
     }
 
@@ -572,18 +512,10 @@ impl World {
             CraneState::Idle => {}
             CraneState::ToPick => {
                 let t = vector![self.crane.pick.x, 5.6, self.crane.pick.z];
-                if self.move_hook(t, 2.5, dt) {
-                    self.crane.state = CraneState::Lower;
-                }
+                if self.move_hook(t, 2.5, dt) { self.crane.state = CraneState::Lower; }
             }
             CraneState::Lower => {
-                let ci = match self.crane.cargo {
-                    Some(i) => i,
-                    None => {
-                        self.crane.state = CraneState::Idle;
-                        return;
-                    }
-                };
+                let ci = match self.crane.cargo { Some(i) => i, None => { self.crane.state = CraneState::Idle; return; } };
                 let hy = self.cargo[ci].dims.y * 0.5;
                 let center = self.body_pos(self.cargo[ci].body);
                 let t = vector![center.x, center.y + hy + 0.95, center.z];
@@ -601,9 +533,7 @@ impl World {
             }
             CraneState::Lift => {
                 let t = vector![self.crane.pick.x, 5.6, self.crane.pick.z];
-                if self.move_hook(t, 1.5, dt) {
-                    self.crane.state = CraneState::ToBed;
-                }
+                if self.move_hook(t, 1.5, dt) { self.crane.state = CraneState::ToBed; }
             }
             CraneState::ToBed => {
                 let t = vector![self.crane.bed.x, 5.6, self.crane.bed.z];
@@ -614,24 +544,12 @@ impl World {
             }
             CraneState::Settle => {
                 self.crane.timer -= dt;
-                if self.crane.timer <= 0.0 {
-                    self.crane.state = CraneState::LowerBed;
-                }
+                if self.crane.timer <= 0.0 { self.crane.state = CraneState::LowerBed; }
             }
             CraneState::LowerBed => {
-                let ci = match self.crane.cargo {
-                    Some(i) => i,
-                    None => {
-                        self.crane.state = CraneState::Idle;
-                        return;
-                    }
-                };
+                let ci = match self.crane.cargo { Some(i) => i, None => { self.crane.state = CraneState::Idle; return; } };
                 let hy = self.cargo[ci].dims.y * 0.5;
-                let t = vector![
-                    self.crane.bed.x,
-                    self.crane.bed.y + hy * 2.0 + 0.9,
-                    self.crane.bed.z
-                ];
+                let t = vector![self.crane.bed.x, self.crane.bed.y + hy * 2.0 + 0.9, self.crane.bed.z];
                 if self.move_hook(t, 0.9, dt) {
                     self.crane.state = CraneState::Release;
                     self.crane.timer = 0.4;
