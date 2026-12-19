@@ -36,7 +36,8 @@ impl Link {
             local_a,
             body_b,
             local_b,
-            rest: rest.max(0.05),
+            // Небольшой запас слабины: затяжка не бьёт по грузу в первый кадр.
+            rest: (rest * 1.02).max(0.05),
             k,
             c,
             max_force,
