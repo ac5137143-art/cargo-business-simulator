@@ -11,15 +11,31 @@ BT="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 PLATFORM="$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)"
 JAR="$PLATFORM/android.jar"
 OUT="$ROOT/build"
-SO="${SO_PATH:-$ROOT/core/target/aarch64-linux-android/release/libcbs.so}"
+SO64="${SO64_PATH:-$ROOT/core/target/aarch64-linux-android/release/libcbs.so}"
+SO32="${SO32_PATH:-$ROOT/core/target/armv7-linux-androideabi/release/libcbs.so}"
 APK_NAME="cargo-business-simulator.apk"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a"
+mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/lib/armeabi-v7a"
 
 echo "build-tools: $BT"
 echo "platform:    $PLATFORM"
-ls -l "$SO"
+
+HAVE_SO=0
+if [ -f "$SO64" ]; then
+  cp "$SO64" "$OUT/stage/lib/arm64-v8a/libcbs.so"
+  HAVE_SO=1
+  ls -l "$SO64"
+fi
+if [ -f "$SO32" ]; then
+  cp "$SO32" "$OUT/stage/lib/armeabi-v7a/libcbs.so"
+  HAVE_SO=1
+  ls -l "$SO32"
+fi
+if [ "$HAVE_SO" -eq 0 ]; then
+  echo "No libcbs.so built for any ABI"
+  exit 1
+fi
 
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
@@ -30,11 +46,9 @@ find "$ROOT/android/src" -name '*.java' > "$OUT/sources.list"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d "$OUT/classes" @"$OUT/sources.list"
 
 find "$OUT/classes" -name '*.class' > "$OUT/classes.list"
-"$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" @"$OUT/classes.list" 2>/dev/null || \
-  "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" $(cat "$OUT/classes.list")
+"$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" $(cat "$OUT/classes.list")
 
 cp "$OUT/dex/classes.dex" "$OUT/stage/classes.dex"
-cp "$SO" "$OUT/stage/lib/arm64-v8a/libcbs.so"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"
 ( cd "$OUT/stage" && zip -q -r -X "$OUT/unsigned.apk" . )
 

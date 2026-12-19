@@ -42,32 +42,43 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
-      - name: Build native core
-        id: native
+          targets: aarch64-linux-android, armv7-linux-androideabi
+      - name: Build native core (arm64)
+        id: native64
         continue-on-error: true
         run: |
           set -o pipefail
           NDK_DIR="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)}"
           echo "NDK_DIR=$NDK_DIR"
-          CLANG="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-          ls -l "$CLANG"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CLANG"
-          export CC_aarch64_linux_android="$CLANG"
-          export AR_aarch64_linux_android="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar"
-          cargo build --manifest-path core/Cargo.toml --release --target aarch64-linux-android --features android 2>&1 | tee /tmp/native.log
+          BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android26-clang"
+          export CC_aarch64_linux_android="$BIN/aarch64-linux-android26-clang"
+          export AR_aarch64_linux_android="$BIN/llvm-ar"
+          cargo build --manifest-path core/Cargo.toml --release --target aarch64-linux-android --features android 2>&1 | tee /tmp/native64.log
+      - name: Build native core (armv7)
+        id: native32
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          NDK_DIR="${ANDROID_NDK_LATEST_HOME:-$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+          BIN="$NDK_DIR/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_ARMV7_LINUX_ANDROIDEABI_LINKER="$BIN/armv7a-linux-androideabi26-clang"
+          export CC_armv7_linux_androideabi="$BIN/armv7a-linux-androideabi26-clang"
+          export AR_armv7_linux_androideabi="$BIN/llvm-ar"
+          cargo build --manifest-path core/Cargo.toml --release --target armv7-linux-androideabi --features android 2>&1 | tee /tmp/native32.log
       - name: Build APK
-        if: steps.native.outcome == 'success'
+        if: steps.native64.outcome == 'success' || steps.native32.outcome == 'success'
         id: apk
         continue-on-error: true
         run: |
           set -o pipefail
           bash scripts/build_apk.sh 2>&1 | tee /tmp/apk.log
       - name: Publish failure log
-        if: steps.native.outcome == 'failure' || steps.apk.outcome == 'failure'
+        if: steps.native64.outcome == 'failure' || steps.native32.outcome == 'failure' || steps.apk.outcome == 'failure'
         run: |
           mkdir -p ci-logs
-          cp /tmp/native.log ci-logs/native.log 2>/dev/null || true
+          cp /tmp/native64.log ci-logs/native64.log 2>/dev/null || true
+          cp /tmp/native32.log ci-logs/native32.log 2>/dev/null || true
           cp /tmp/apk.log ci-logs/apk.log 2>/dev/null || true
           git config user.email ci@users.noreply.github.com
           git config user.name ci
@@ -76,7 +87,7 @@ jobs:
           git push origin HEAD:ci-logs --force || true
           exit 0
       - name: Fail job
-        if: steps.native.outcome == 'failure' || steps.apk.outcome == 'failure'
+        if: steps.native64.outcome == 'failure' || steps.native32.outcome == 'failure' || steps.apk.outcome == 'failure'
         run: exit 1
       - name: Publish release
         if: steps.apk.outcome == 'success'
@@ -85,6 +96,6 @@ jobs:
           tag_name: latest
           name: Cargo Business Simulator (latest)
           body: |
-            Автосборка APK из ветки main.
+            Автосборка APK из ветки main (arm64-v8a + armeabi-v7a).
           files: build/cargo-business-simulator.apk
           fail_on_unmatched_files: true
