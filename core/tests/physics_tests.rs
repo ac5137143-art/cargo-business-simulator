@@ -33,15 +33,21 @@ fn truck_drives_forward() {
     let start = w.truck_position();
     run(
         &mut w,
-        6.0,
+        5.0,
         Input {
             throttle: 1.0,
             ..Default::default()
         },
     );
     let end = w.truck_position();
-    assert!(end.z - start.z > 10.0, "dz = {}", end.z - start.z);
-    assert!(w.truck_speed() > 5.0, "speed = {}", w.truck_speed());
+    assert!(end.z - start.z > 10.0, "dz = {}, end = {:?}", end.z - start.z, end);
+    assert!(
+        w.truck_speed() > 5.0,
+        "speed = {}, dz = {}, end = {:?}",
+        w.truck_speed(),
+        end.z - start.z,
+        end
+    );
 }
 
 #[test]
@@ -49,13 +55,13 @@ fn truck_brakes() {
     let mut w = World::new();
     run(
         &mut w,
-        4.0,
+        3.0,
         Input {
             throttle: 1.0,
             ..Default::default()
         },
     );
-    assert!(w.truck_speed() > 3.0);
+    assert!(w.truck_speed() > 3.0, "speed = {}", w.truck_speed());
     run(
         &mut w,
         4.0,

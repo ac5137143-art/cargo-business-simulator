@@ -21,14 +21,22 @@ fn raw_height(x: f32, z: f32) -> f32 {
     let outside = smoothstep(26.0, 50.0, yard_d);
     let mut h = outside * base_hills(x, z);
 
-    // Площадка доставки: выравниваем пятно вокруг (0, 90).
-    let pd = ((x * x) + (z - 90.0) * (z - 90.0)).sqrt();
+    // Площадка доставки на (0, 90) — выравниваем пятно.
+    let pd = (x * x + (z - 90.0) * (z - 90.0)).sqrt();
     let pad_h = base_hills(0.0, 90.0);
-    let k = 1.0 - smoothstep(7.0, 18.0, pd);
-    h = h * (1.0 - k) + pad_h * k;
+    let pad_k = 1.0 - smoothstep(7.0, 18.0, pd);
+    h = h * (1.0 - pad_k) + pad_h * pad_k;
 
-    // Мелкие неровности для проверки подвески.
-    h + 0.05 * (x * 1.1).sin() * (z * 0.9).cos()
+    // Дорожный коридор вдоль +Z от двора до площадки (с разумным уклоном,
+    // но без крутых холмов, чтобы грузовик проезжал).
+    let corridor = (1.0 - smoothstep(6.0, 16.0, x.abs()))
+        * smoothstep(-16.0, 0.0, z)
+        * (1.0 - smoothstep(78.0, 92.0, z));
+    h = h * (1.0 - corridor) + pad_h * corridor;
+
+    // Неровности: в дворе слабые, на дороге и холмах заметнее (для подвески).
+    let bump_amp = 0.05 + 0.22 * corridor;
+    h + bump_amp * (x * 1.1).sin() * (z * 0.9).cos()
 }
 
 pub struct Terrain {
