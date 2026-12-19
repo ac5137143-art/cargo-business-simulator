@@ -1,4 +1,5 @@
 use rapier3d::na::{Unit, UnitQuaternion, Vector3};
+use rapier3d::prelude::*;
 
 use crate::straps::Link;
 use crate::world::{World, DELIVERY_X, DELIVERY_Z};
@@ -58,7 +59,6 @@ impl World {
             let dark = [0.12, 0.13, 0.15];
             let gray = [0.45, 0.47, 0.5];
 
-            // Грузовик
             push(tp + tr * vector![0.0, -0.25, 0.0], tr, vector![1.9, 0.5, 4.6], dark, 0.0);
             push(tp + tr * vector![0.0, 0.03, -0.6], tr, vector![1.9, 0.06, 3.2], gray, 0.0);
             for sx in [-0.92f32, 0.92] {
@@ -87,7 +87,6 @@ impl World {
                 );
             }
 
-            // Грузы
             for c in self.cargo.iter() {
                 let p = self.body_pos(c.body);
                 let r = self.body_rot(c.body);
@@ -101,7 +100,6 @@ impl World {
                 push(p, r, c.dims, col, 0.0);
             }
 
-            // Ремни и стропы
             for l in self.straps.iter().chain(self.crane.slings.iter()) {
                 if l.broken {
                     continue;
@@ -123,7 +121,6 @@ impl World {
                 }
             }
 
-            // Кран
             let hook = self.body_pos(self.crane.hook);
             let steel = [0.55, 0.58, 0.62];
             let yellow = [0.92, 0.72, 0.1];
@@ -150,7 +147,6 @@ impl World {
                 );
             }
 
-            // Зона доставки
             let dy = self.terrain.height_at(DELIVERY_X, DELIVERY_Z);
             let zone_col = if self.job_done {
                 [0.95, 0.8, 0.2]
