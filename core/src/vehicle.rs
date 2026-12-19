@@ -72,7 +72,6 @@ impl Truck {
                 .build(),
         );
 
-        // Тяжёлая нижняя рама: масса и низкий центр тяжести.
         let chassis = ColliderBuilder::cuboid(0.95, 0.25, 2.3)
             .translation(vector![0.0, -0.25, 0.0])
             .density(400.0)
@@ -80,7 +79,6 @@ impl Truck {
             .build();
         colliders.insert_with_parent(chassis, body, bodies);
 
-        // Пол кузова.
         let floor = ColliderBuilder::cuboid(0.95, 0.03, 1.6)
             .translation(vector![0.0, 0.03, -0.6])
             .density(300.0)
@@ -88,7 +86,6 @@ impl Truck {
             .build();
         colliders.insert_with_parent(floor, body, bodies);
 
-        // Борта.
         for sx in [-0.92f32, 0.92] {
             let side = ColliderBuilder::cuboid(0.03, 0.22, 1.6)
                 .translation(vector![sx, 0.25, -0.6])
@@ -108,7 +105,6 @@ impl Truck {
             .build();
         colliders.insert_with_parent(rear_wall, body, bodies);
 
-        // Кабина.
         let cabin = ColliderBuilder::cuboid(0.9, 0.6, 0.85)
             .translation(vector![0.0, 0.6, 1.5])
             .density(100.0)
@@ -257,7 +253,7 @@ impl Truck {
                     }
                 }
 
-                self.wheels[i].hub = hub;
+                self.wheels[i].hub = Point3::new(hub.x, hub.y, hub.z);
                 self.wheels[i].contact = contact;
                 self.wheels[i].load = load;
                 self.wheels[i].steer = steer_angle;
@@ -269,7 +265,6 @@ impl Truck {
             for (p, imp) in impulses {
                 rb.apply_impulse_at_point(imp, p, true);
             }
-            // Аэродинамическое сопротивление.
             let v = *rb.linvel();
             let drag = -v * (0.012 * v.norm()) * mass * dt;
             rb.apply_impulse(drag, true);
