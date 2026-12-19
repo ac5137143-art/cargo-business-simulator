@@ -55,6 +55,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
     private final float savedMoney;
     public volatile boolean ready = false;
     public volatile float camYaw = 0.0f;
+    public volatile int camMode = 0;
 
     private int prog;
     private int uProjView, uModel, uColor, uCamPos, uLightDir, uFogColor, uIsTerrain;
@@ -72,12 +73,16 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
     private float tcell, tox, toz;
 
     private long lastNanos = 0L;
-    private float camX = 0f, camY = 8f, camZ = -12f;
-    private boolean camInit = false;
+    private float camX = 0f, camY = 8f, camZ = -14f;
+    private int lastMode = -1;
 
     public SceneRenderer(GameSurface surface, float savedMoney) {
         this.surface = surface;
         this.savedMoney = savedMoney;
+    }
+
+    public void cycleCamera() {
+        camMode = (camMode + 1) & 3;
     }
 
     @Override
@@ -127,14 +132,15 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         long now = System.nanoTime();
         float dt = (now - lastNanos) / 1.0e9f;
         lastNanos = now;
-        if (dt <= 0.0f || dt > 0.25f) {
-            dt = 0.016f;
-        }
+        if (dt <= 0.0f || dt > 0.25f) dt = 0.016f;
 
-        float throttle = surface.gas ? 1.0f : 0.0f;
-        float brake = surface.brake ? 1.0f : 0.0f;
-        float steer = (surface.right ? 1.0f : 0.0f) - (surface.left ? 1.0f : 0.0f);
-        Native.step(dt, throttle, brake, steer, 0.0f);
+        if (!surface.paused) {
+            float throttle = surface.gas ? 1.0f : 0.0f;
+            float brake = surface.brake ? 1.0f : 0.0f;
+            // +steer = влево (левая кнопка), -steer = вправо
+            float steer = (surface.left ? 1.0f : 0.0f) - (surface.right ? 1.0f : 0.0f);
+            Native.step(dt, throttle, brake, steer, 0.0f);
+        }
         Native.truckPose(pose);
 
         float px = pose[0], py = pose[1], pz = pose[2];
@@ -144,31 +150,36 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         float dx = fx * cy - fz * sy;
         float dz = fx * sy + fz * cy;
         float len = (float) Math.hypot(dx, dz);
-        if (len < 1e-4f) {
-            dx = 0.0f;
-            dz = 1.0f;
-            len = 1.0f;
-        }
+        if (len < 1e-4f) { dx = 0.0f; dz = 1.0f; len = 1.0f; }
         dx /= len;
         dz /= len;
 
-        float eyeX = px - dx * 9.5f;
-        float eyeY = py + 4.2f;
-        float eyeZ = pz - dz * 9.5f;
-        if (!camInit) {
-            camX = eyeX;
-            camY = eyeY;
-            camZ = eyeZ;
-            camInit = true;
+        float eyeX, eyeY, eyeZ, tx, ty, tz;
+        boolean snap = false;
+        if (camMode == 2) {
+            eyeX = px + fx * 1.1f; eyeY = py + 1.15f; eyeZ = pz + fz * 1.1f;
+            tx = px + fx * 16.0f; ty = py + 1.15f; tz = pz + fz * 16.0f;
+            snap = true;
+        } else if (camMode == 3) {
+            eyeX = px + 0.0f; eyeY = py + 26.0f; eyeZ = pz - 9.0f;
+            tx = px; ty = py; tz = pz;
+            snap = true;
+        } else {
+            float dist = camMode == 0 ? 10.5f : 7.0f;
+            float hgt = camMode == 0 ? 4.6f : 3.1f;
+            eyeX = px - dx * dist; eyeY = py + hgt; eyeZ = pz - dz * dist;
+            tx = px + dx * 2.0f; ty = py + 1.2f; tz = pz + dz * 2.0f;
+        }
+        if (snap || lastMode != camMode) {
+            camX = eyeX; camY = eyeY; camZ = eyeZ;
+            lastMode = camMode;
         }
         float k = 1.0f - (float) Math.exp(-6.0f * dt);
         camX += (eyeX - camX) * k;
         camY += (eyeY - camY) * k;
         camZ += (eyeZ - camZ) * k;
 
-        Matrix.setLookAtM(view, 0, camX, camY, camZ,
-                px + dx * 2.0f, py + 1.2f, pz + dz * 2.0f,
-                0.0f, 1.0f, 0.0f);
+        Matrix.setLookAtM(view, 0, camX, camY, camZ, tx, ty, tz, 0.0f, 1.0f, 0.0f);
         Matrix.multiplyMM(projView, 0, proj, 0, view, 0);
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
@@ -193,11 +204,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
                     objBuf[o + 7], objBuf[o + 8], objBuf[o + 9], model);
             GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0);
             GLES30.glUniform3f(uColor, objBuf[o + 10], objBuf[o + 11], objBuf[o + 12]);
-            if (objBuf[o + 13] > 0.5f) {
-                cyl.draw();
-            } else {
-                cube.draw();
-            }
+            if (objBuf[o + 13] > 0.5f) cyl.draw(); else cube.draw();
         }
     }
 
@@ -220,10 +227,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         m[9] = (yz - wx) * sz;
         m[10] = (1.0f - (xx + yy)) * sz;
         m[11] = 0.0f;
-        m[12] = px;
-        m[13] = py;
-        m[14] = pz;
-        m[15] = 1.0f;
+        m[12] = px; m[13] = py; m[14] = pz; m[15] = 1.0f;
     }
 
     private Mesh buildTerrain() {
@@ -243,17 +247,11 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
                 int iz1 = Math.min(nz - 1, iz + 1);
                 float dhx = (heights[ix1 * nz + iz] - heights[ix0 * nz + iz]) / ((ix1 - ix0) * tcell);
                 float dhz = (heights[ix * nz + iz1] - heights[ix * nz + iz0]) / ((iz1 - iz0) * tcell);
-                float nxv = -dhx;
-                float nyv = 1.0f;
-                float nzv = -dhz;
+                float nxv = -dhx, nyv = 1.0f, nzv = -dhz;
                 float nl = (float) Math.sqrt(nxv * nxv + nyv * nyv + nzv * nzv);
                 int o = i * 6;
-                verts[o] = x;
-                verts[o + 1] = h;
-                verts[o + 2] = z;
-                verts[o + 3] = nxv / nl;
-                verts[o + 4] = nyv / nl;
-                verts[o + 5] = nzv / nl;
+                verts[o] = x; verts[o + 1] = h; verts[o + 2] = z;
+                verts[o + 3] = nxv / nl; verts[o + 4] = nyv / nl; verts[o + 5] = nzv / nl;
             }
         }
         int p = 0;
@@ -263,12 +261,8 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
                 int b = (ix + 1) * nz + iz;
                 int c = ix * nz + iz + 1;
                 int d = (ix + 1) * nz + iz + 1;
-                idx[p++] = a;
-                idx[p++] = c;
-                idx[p++] = b;
-                idx[p++] = b;
-                idx[p++] = c;
-                idx[p++] = d;
+                idx[p++] = a; idx[p++] = c; idx[p++] = b;
+                idx[p++] = b; idx[p++] = c; idx[p++] = d;
             }
         }
         return new Mesh(verts, idx);
