@@ -33,40 +33,13 @@ impl World {
                 n += 1;
             };
 
-            let tp = self.body_pos(self.truck.body);
-            let tr = self.body_rot(self.truck.body);
-            let body_col = [0.16, 0.36, 0.72];
-            let dark = [0.12, 0.13, 0.15];
             let ident = UnitQuaternion::identity();
             let ph = pad_height();
 
-            // Асфальт двора и дороги
+            // Асфальт двора, дороги и площадки
             push(vector![0.0, 0.02, -3.0], ident, vector![22.0, 0.04, 15.0], [0.2, 0.21, 0.23], 0.0);
             push(vector![0.0, ph + 0.03, 42.0], ident, vector![7.5, 0.05, 78.0], [0.19, 0.2, 0.22], 0.0);
             push(vector![DELIVERY_X, ph + 0.04, DELIVERY_Z], ident, vector![14.0, 0.06, 14.0], [0.22, 0.23, 0.25], 0.0);
-
-            // Грузовик
-            push(tp + tr * vector![0.0, -0.25, 0.0], tr, vector![1.9, 0.5, 4.6], dark, 0.0);
-            push(tp + tr * vector![0.0, 0.03, -0.6], tr, vector![1.9, 0.06, 3.2], [0.45, 0.47, 0.5], 0.0);
-            for sx in [-0.92f32, 0.92] {
-                push(tp + tr * vector![sx, 0.25, -0.6], tr, vector![0.06, 0.44, 3.2], body_col, 0.0);
-            }
-            push(tp + tr * vector![0.0, 0.25, 0.98], tr, vector![1.9, 0.44, 0.06], body_col, 0.0);
-            push(tp + tr * vector![0.0, 0.25, -2.2], tr, vector![1.9, 0.44, 0.06], body_col, 0.0);
-            push(tp + tr * vector![0.0, 0.6, 1.5], tr, vector![1.8, 1.2, 1.7], [0.22, 0.5, 0.85], 0.0);
-            push(tp + tr * vector![0.0, 0.85, 2.36], tr, vector![1.6, 0.5, 0.05], [0.1, 0.18, 0.3], 0.0);
-
-            for w in self.truck.wheels.iter() {
-                let q = tr
-                    * UnitQuaternion::from_axis_angle(&Vector3::y_axis(), w.steer)
-                    * UnitQuaternion::from_axis_angle(&Vector3::z_axis(), -std::f32::consts::FRAC_PI_2)
-                    * UnitQuaternion::from_axis_angle(&Vector3::y_axis(), w.spin);
-                push(
-                    w.hub.coords, q,
-                    vector![self.truck.spec.wheel_radius * 2.0, self.truck.spec.wheel_width, self.truck.spec.wheel_radius * 2.0],
-                    [0.07, 0.07, 0.08], 1.0,
-                );
-            }
 
             for c in self.cargo.iter() {
                 let p = self.body_pos(c.body);
@@ -136,13 +109,17 @@ impl World {
         out[11] = self.truck.steer;
     }
 
+    /// [0..2] позиция, [3..5] forward, [6] скорость, [7..10] кватернион (i,j,k,w), [11] угол руля
     pub fn truck_pose(&self, out: &mut [f32]) {
         let p = self.body_pos(self.truck.body);
         let f = self.truck.forward;
-        if out.len() >= 7 {
+        let q = self.body_rot(self.truck.body);
+        if out.len() >= 12 {
             out[0] = p.x; out[1] = p.y; out[2] = p.z;
             out[3] = f.x; out[4] = f.y; out[5] = f.z;
             out[6] = self.truck.speed;
+            out[7] = q.i; out[8] = q.j; out[9] = q.k; out[10] = q.w;
+            out[11] = self.truck.steer;
         }
     }
 

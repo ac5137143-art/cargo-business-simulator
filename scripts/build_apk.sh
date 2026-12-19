@@ -16,7 +16,7 @@ SO32="${SO32_PATH:-$ROOT/core/target/armv7-linux-androideabi/release/libcbs.so}"
 APK_NAME="cargo-business-simulator.apk"
 
 rm -rf "$OUT"
-mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/lib/armeabi-v7a"
+mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/lib/armeabi-v7a" "$OUT/stage/assets"
 
 echo "build-tools: $BT"
 echo "platform:    $PLATFORM"
@@ -37,10 +37,17 @@ if [ "$HAVE_SO" -eq 0 ]; then
   exit 1
 fi
 
+for a in truck_body truck_wheel; do
+  if [ -f "$ROOT/android/assets/$a.cbt.gz.b64" ]; then
+    base64 -d "$ROOT/android/assets/$a.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/$a.cbt"
+    ls -l "$OUT/stage/assets/$a.cbt"
+  fi
+done
+
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 1 --version-name 0.2.0
+  --version-code 1 --version-name 0.3.0
 
 find "$ROOT/android/src" -name '*.java' > "$OUT/sources.list"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d "$OUT/classes" @"$OUT/sources.list"
