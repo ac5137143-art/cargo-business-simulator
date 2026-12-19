@@ -1,8 +1,17 @@
 package com.cbs.game;
 
+import android.content.res.AssetManager;
 import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
@@ -51,6 +60,53 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             "  outColor = vec4(c, 1.0);\n" +
             "}\n";
 
+    private static final String VS2 =
+            "#version 300 es\n" +
+            "layout(location=0) in vec3 aPos;\n" +
+            "layout(location=1) in vec3 aNrm;\n" +
+            "layout(location=2) in vec3 aCol;\n" +
+            "uniform mat4 uProjView;\n" +
+            "uniform mat4 uModel;\n" +
+            "out vec3 vNrm;\n" +
+            "out vec3 vWorld;\n" +
+            "out vec3 vCol;\n" +
+            "void main(){\n" +
+            "  vec4 wp = uModel * vec4(aPos,1.0);\n" +
+            "  vWorld = wp.xyz;\n" +
+            "  vNrm = mat3(uModel) * aNrm;\n" +
+            "  vCol = aCol;\n" +
+            "  gl_Position = uProjView * wp;\n" +
+            "}\n";
+
+    private static final String FS2 =
+            "#version 300 es\n" +
+            "precision mediump float;\n" +
+            "in vec3 vNrm;\n" +
+            "in vec3 vWorld;\n" +
+            "in vec3 vCol;\n" +
+            "uniform vec3 uCamPos;\n" +
+            "uniform vec3 uLightDir;\n" +
+            "uniform vec3 uFogColor;\n" +
+            "out vec4 outColor;\n" +
+            "void main(){\n" +
+            "  vec3 n = normalize(vNrm);\n" +
+            "  float diff = max(dot(n, normalize(-uLightDir)), 0.0);\n" +
+            "  float sky = clamp(n.y, 0.0, 1.0);\n" +
+            "  vec3 c = vCol * (0.35 + 0.62 * diff) + vCol * 0.12 * sky;\n" +
+            "  float d = distance(vWorld, uCamPos);\n" +
+            "  float f = clamp((d - 90.0) / 190.0, 0.0, 0.85);\n" +
+            "  c = mix(c, uFogColor, f);\n" +
+            "  outColor = vec4(c, 1.0);\n" +
+            "}\n";
+
+    // Колёса модели в локальных координатах кузова: FL, FR, RL, RR
+    private static final float[][] HUBS = {
+            {0.6192f, -0.44f, 1.451f},
+            {-0.6192f, -0.44f, 1.451f},
+            {0.6192f, -0.44f, -1.501f},
+            {-0.6192f, -0.44f, -1.501f}
+    };
+
     private final GameSurface surface;
     private final float savedMoney;
     public volatile boolean ready = false;
@@ -59,13 +115,19 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
 
     private int prog;
     private int uProjView, uModel, uColor, uCamPos, uLightDir, uFogColor, uIsTerrain;
+    private int prog2, u2ProjView, u2Model, u2CamPos, u2LightDir, u2FogColor;
     private Mesh cube, cyl, terrain;
+    private MeshCol truckBody, truckWheel;
+    private boolean truckOk = false;
+    private float wheelSpin = 0f;
 
     private final float[] proj = new float[16];
     private final float[] view = new float[16];
     private final float[] projView = new float[16];
     private final float[] model = new float[16];
-    private final float[] pose = new float[7];
+    private final float[] wheelModel = new float[16];
+    private final float[] wheelTmp = new float[16];
+    private final float[] pose = new float[12];
     private final float[] objBuf = new float[14 * 1024];
     private final float[] info = new float[6];
     private float[] heights;
@@ -101,6 +163,13 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         uFogColor = GLES30.glGetUniformLocation(prog, "uFogColor");
         uIsTerrain = GLES30.glGetUniformLocation(prog, "uIsTerrain");
 
+        prog2 = buildProgram(VS2, FS2);
+        u2ProjView = GLES30.glGetUniformLocation(prog2, "uProjView");
+        u2Model = GLES30.glGetUniformLocation(prog2, "uModel");
+        u2CamPos = GLES30.glGetUniformLocation(prog2, "uCamPos");
+        u2LightDir = GLES30.glGetUniformLocation(prog2, "uLightDir");
+        u2FogColor = GLES30.glGetUniformLocation(prog2, "uFogColor");
+
         cube = Mesh.cube();
         cyl = Mesh.cylinder(20);
 
@@ -116,8 +185,86 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         Native.terrainHeights(heights);
         terrain = buildTerrain();
 
+        try {
+            AssetManager am = surface.getContext().getAssets();
+            truckBody = loadCbt(am, "truck_body.cbt");
+            truckWheel = loadCbt(am, "truck_wheel.cbt");
+            truckOk = true;
+        } catch (Throwable t) {
+            truckOk = false;
+        }
+
         ready = true;
         lastNanos = System.nanoTime();
+    }
+
+    private static byte[] readAll(InputStream is) throws IOException {
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] b = new byte[8192];
+        int r;
+        while ((r = is.read(b)) > 0) bo.write(b, 0, r);
+        is.close();
+        return bo.toByteArray();
+    }
+
+    private static MeshCol loadCbt(AssetManager am, String name) throws IOException {
+        byte[] raw = readAll(am.open(name));
+        ByteBuffer bb = ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN);
+        byte[] magic = new byte[4];
+        bb.get(magic);
+        int nv = bb.getInt();
+        int nt = bb.getInt();
+        FloatBuffer vb = ByteBuffer.allocateDirect(nv * 9 * 4).order(ByteOrder.nativeOrder()).asFloatBuffer();
+        for (int i = 0; i < nv; i++) {
+            float x = bb.getShort() / 2000f;
+            float y = bb.getShort() / 2000f;
+            float z = bb.getShort() / 2000f;
+            float nx = bb.get() / 127f;
+            float ny = bb.get() / 127f;
+            float nz = bb.get() / 127f;
+            bb.get();
+            float cr = (bb.get() & 0xFF) / 255f;
+            float cg = (bb.get() & 0xFF) / 255f;
+            float cb = (bb.get() & 0xFF) / 255f;
+            bb.get();
+            vb.put(x).put(y).put(z).put(nx).put(ny).put(nz).put(cr).put(cg).put(cb);
+        }
+        vb.position(0);
+        IntBuffer ib = ByteBuffer.allocateDirect(nt * 3 * 4).order(ByteOrder.nativeOrder()).asIntBuffer();
+        for (int i = 0; i < nt * 3; i++) ib.put(bb.getShort() & 0xFFFF);
+        ib.position(0);
+        return new MeshCol(vb, ib, nt * 3);
+    }
+
+    private static final class MeshCol {
+        final int vao;
+        final int count;
+
+        MeshCol(FloatBuffer vb, IntBuffer ib, int count) {
+            this.count = count;
+            int[] t = new int[1];
+            GLES30.glGenVertexArrays(1, t, 0);
+            vao = t[0];
+            GLES30.glBindVertexArray(vao);
+            GLES30.glGenBuffers(1, t, 0);
+            GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, t[0]);
+            GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vb.capacity() * 4, vb, GLES30.GL_STATIC_DRAW);
+            GLES30.glGenBuffers(1, t, 0);
+            GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, t[0]);
+            GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, ib.capacity() * 4, ib, GLES30.GL_STATIC_DRAW);
+            GLES30.glEnableVertexAttribArray(0);
+            GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, 36, 0);
+            GLES30.glEnableVertexAttribArray(1);
+            GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, 36, 12);
+            GLES30.glEnableVertexAttribArray(2);
+            GLES30.glVertexAttribPointer(2, 3, GLES30.GL_FLOAT, false, 36, 24);
+            GLES30.glBindVertexArray(0);
+        }
+
+        void draw() {
+            GLES30.glBindVertexArray(vao);
+            GLES30.glDrawElements(GLES30.GL_TRIANGLES, count, GLES30.GL_UNSIGNED_INT, 0);
+        }
     }
 
     @Override
@@ -137,7 +284,6 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         if (!surface.paused) {
             float throttle = surface.gas ? 1.0f : 0.0f;
             float brake = surface.brake ? 1.0f : 0.0f;
-            // +steer = влево (левая кнопка), -steer = вправо
             float steer = (surface.left ? 1.0f : 0.0f) - (surface.right ? 1.0f : 0.0f);
             Native.step(dt, throttle, brake, steer, 0.0f);
         }
@@ -161,7 +307,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             tx = px + fx * 16.0f; ty = py + 1.15f; tz = pz + fz * 16.0f;
             snap = true;
         } else if (camMode == 3) {
-            eyeX = px + 0.0f; eyeY = py + 26.0f; eyeZ = pz - 9.0f;
+            eyeX = px; eyeY = py + 26.0f; eyeZ = pz - 9.0f;
             tx = px; ty = py; tz = pz;
             snap = true;
         } else {
@@ -205,6 +351,31 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0);
             GLES30.glUniform3f(uColor, objBuf[o + 10], objBuf[o + 11], objBuf[o + 12]);
             if (objBuf[o + 13] > 0.5f) cyl.draw(); else cube.draw();
+        }
+
+        if (truckOk) {
+            wheelSpin += pose[6] / 0.36f * dt;
+            GLES30.glUseProgram(prog2);
+            GLES30.glUniformMatrix4fv(u2ProjView, 1, false, projView, 0);
+            GLES30.glUniform3f(u2CamPos, camX, camY, camZ);
+            GLES30.glUniform3f(u2LightDir, -0.45f, -0.8f, -0.3f);
+            GLES30.glUniform3f(u2FogColor, 0.55f, 0.7f, 0.88f);
+            GLES30.glDisable(GLES30.GL_CULL_FACE);
+            buildModel(pose[0], pose[1], pose[2], pose[7], pose[8], pose[9], pose[10], 1f, 1f, 1f, model);
+            GLES30.glUniformMatrix4fv(u2Model, 1, false, model, 0);
+            truckBody.draw();
+            float steerDeg = (float) Math.toDegrees(pose[11]);
+            float spinDeg = (float) Math.toDegrees(-wheelSpin);
+            for (int wi = 0; wi < 4; wi++) {
+                Matrix.setIdentityM(wheelTmp, 0);
+                Matrix.translateM(wheelTmp, 0, HUBS[wi][0], HUBS[wi][1], HUBS[wi][2]);
+                if (wi < 2) Matrix.rotateM(wheelTmp, 0, steerDeg, 0f, 1f, 0f);
+                Matrix.rotateM(wheelTmp, 0, spinDeg, 1f, 0f, 0f);
+                Matrix.multiplyMM(wheelModel, 0, model, 0, wheelTmp, 0);
+                GLES30.glUniformMatrix4fv(u2Model, 1, false, wheelModel, 0);
+                truckWheel.draw();
+            }
+            GLES30.glEnable(GLES30.GL_CULL_FACE);
         }
     }
 
