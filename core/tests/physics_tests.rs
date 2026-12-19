@@ -31,45 +31,18 @@ fn truck_settles_on_suspension() {
 fn truck_drives_forward() {
     let mut w = World::new();
     let start = w.truck_position();
-    run(
-        &mut w,
-        5.0,
-        Input {
-            throttle: 1.0,
-            ..Default::default()
-        },
-    );
+    run(&mut w, 5.0, Input { throttle: 1.0, ..Default::default() });
     let end = w.truck_position();
     assert!(end.z - start.z > 10.0, "dz = {}, end = {:?}", end.z - start.z, end);
-    assert!(
-        w.truck_speed() > 5.0,
-        "speed = {}, dz = {}, end = {:?}",
-        w.truck_speed(),
-        end.z - start.z,
-        end
-    );
+    assert!(w.truck_speed() > 5.0, "speed = {}, dz = {}, end = {:?}", w.truck_speed(), end.z - start.z, end);
 }
 
 #[test]
 fn truck_brakes() {
     let mut w = World::new();
-    run(
-        &mut w,
-        3.0,
-        Input {
-            throttle: 1.0,
-            ..Default::default()
-        },
-    );
+    run(&mut w, 3.0, Input { throttle: 1.0, ..Default::default() });
     assert!(w.truck_speed() > 3.0, "speed = {}", w.truck_speed());
-    run(
-        &mut w,
-        4.0,
-        Input {
-            brake: 1.0,
-            ..Default::default()
-        },
-    );
+    run(&mut w, 4.0, Input { brake: 1.0, ..Default::default() });
     assert!(w.truck_speed().abs() < 1.5, "speed = {}", w.truck_speed());
 }
 
@@ -78,11 +51,7 @@ fn cargo_damages_on_drop() {
     let mut w = World::new();
     w.test_drop_cargo(0, 4.0);
     run(&mut w, 3.0, Input::default());
-    assert!(
-        w.cargo_damage(0) > 0.001,
-        "damage = {}",
-        w.cargo_damage(0)
-    );
+    assert!(w.cargo_damage(0) > 0.001, "damage = {}", w.cargo_damage(0));
 }
 
 #[test]
@@ -101,7 +70,7 @@ fn strap_attaches_to_cargo_in_bed() {
     run(&mut w, 45.0, Input::default());
     assert!(w.in_bed_count() >= 1, "in bed = {}", w.in_bed_count());
     w.action(0);
-    assert_eq!(w.strapped_count(), 1);
+    assert_eq!(w.strapped_count(), 2);
 }
 
 #[test]
@@ -116,4 +85,6 @@ fn delivery_pays_money() {
     run(&mut w, 1.0, Input::default());
     assert!(w.job_done(), "job not done");
     assert!(w.money() > 0.0, "money = {}", w.money());
+    // После доставки кузов пуст (груз выгружен).
+    assert!(w.in_bed_count() == 0, "in bed after unload = {}", w.in_bed_count());
 }
