@@ -27,9 +27,10 @@ jobs:
           cp /tmp/core-test.log ci-logs/core-test.log || true
           git config user.email ci@users.noreply.github.com
           git config user.name ci
-          git add ci-logs/core-test.log
+          git add -f ci-logs/core-test.log || true
           git commit -m "ci: core test failure log" || true
-          git push origin HEAD:ci-logs --force
+          git push origin HEAD:ci-logs --force || true
+          exit 0
       - name: Fail
         if: steps.test.outcome == 'failure'
         run: exit 1
@@ -70,9 +71,10 @@ jobs:
           cp /tmp/apk.log ci-logs/apk.log 2>/dev/null || true
           git config user.email ci@users.noreply.github.com
           git config user.name ci
-          git add ci-logs
+          git add -f ci-logs || true
           git commit -m "ci: apk failure log" || true
-          git push origin HEAD:ci-logs --force
+          git push origin HEAD:ci-logs --force || true
+          exit 0
       - name: Fail job
         if: steps.native.outcome == 'failure' || steps.apk.outcome == 'failure'
         run: exit 1
