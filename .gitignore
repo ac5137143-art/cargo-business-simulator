@@ -1,0 +1,5 @@
+target/
+build/
+*.apk
+*.keystore
+ci-logs/
