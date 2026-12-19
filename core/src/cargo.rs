@@ -14,17 +14,17 @@ pub enum CargoKind {
 }
 
 impl CargoKind {
-    /// Условная прочность: больше — крепче груз.
+    /// Условная прочность (калибровка: обычная погрузка почти не бьёт, падение с высоты — бьёт).
     pub fn strength(self) -> f32 {
         match self {
-            CargoKind::Furniture => 90.0,
-            CargoKind::Appliance => 120.0,
-            CargoKind::Electronics => 40.0,
-            CargoKind::Construction => 200.0,
-            CargoKind::Glass => 15.0,
-            CargoKind::Food => 60.0,
-            CargoKind::Machinery => 250.0,
-            CargoKind::Vehicle => 300.0,
+            CargoKind::Furniture => 450.0,
+            CargoKind::Appliance => 600.0,
+            CargoKind::Electronics => 200.0,
+            CargoKind::Construction => 1000.0,
+            CargoKind::Glass => 75.0,
+            CargoKind::Food => 300.0,
+            CargoKind::Machinery => 1250.0,
+            CargoKind::Vehicle => 1500.0,
         }
     }
 
