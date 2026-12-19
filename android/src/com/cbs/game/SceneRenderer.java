@@ -4,8 +4,6 @@ import android.opengl.GLES30;
 import android.opengl.GLSurfaceView;
 import android.opengl.Matrix;
 
-import java.util.Locale;
-
 import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
@@ -66,7 +64,6 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
     private final float[] view = new float[16];
     private final float[] projView = new float[16];
     private final float[] model = new float[16];
-    private final float[] mvp = new float[16];
     private final float[] pose = new float[7];
     private final float[] objBuf = new float[14 * 1024];
     private final float[] info = new float[6];
@@ -76,6 +73,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
 
     private long lastNanos = 0L;
     private float camX = 0f, camY = 8f, camZ = -12f;
+    private boolean camInit = false;
 
     public SceneRenderer(GameSurface surface, float savedMoney) {
         this.surface = surface;
@@ -157,6 +155,12 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         float eyeX = px - dx * 9.5f;
         float eyeY = py + 4.2f;
         float eyeZ = pz - dz * 9.5f;
+        if (!camInit) {
+            camX = eyeX;
+            camY = eyeY;
+            camZ = eyeZ;
+            camInit = true;
+        }
         float k = 1.0f - (float) Math.exp(-6.0f * dt);
         camX += (eyeX - camX) * k;
         camY += (eyeY - camY) * k;
@@ -169,13 +173,13 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
 
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
         GLES30.glUseProgram(prog);
-        GLES30.glUniformMatrix4fv(uProjView, false, projView, 0);
+        GLES30.glUniformMatrix4fv(uProjView, 1, false, projView, 0);
         GLES30.glUniform3f(uCamPos, camX, camY, camZ);
         GLES30.glUniform3f(uLightDir, -0.45f, -0.8f, -0.3f);
         GLES30.glUniform3f(uFogColor, 0.55f, 0.7f, 0.88f);
 
         Matrix.setIdentityM(model, 0);
-        GLES30.glUniformMatrix4fv(uModel, false, model, 0);
+        GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0);
         GLES30.glUniform3f(uColor, 0.4f, 0.5f, 0.3f);
         GLES30.glUniform1f(uIsTerrain, 1.0f);
         terrain.draw();
@@ -187,8 +191,7 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             float qx = objBuf[o + 3], qy = objBuf[o + 4], qz = objBuf[o + 5], qw = objBuf[o + 6];
             buildModel(objBuf[o], objBuf[o + 1], objBuf[o + 2], qx, qy, qz, qw,
                     objBuf[o + 7], objBuf[o + 8], objBuf[o + 9], model);
-            Matrix.multiplyMM(mvp, 0, projView, 0, model, 0);
-            GLES30.glUniformMatrix4fv(uModel, false, model, 0);
+            GLES30.glUniformMatrix4fv(uModel, 1, false, model, 0);
             GLES30.glUniform3f(uColor, objBuf[o + 10], objBuf[o + 11], objBuf[o + 12]);
             if (objBuf[o + 13] > 0.5f) {
                 cyl.draw();
@@ -302,9 +305,5 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             throw new RuntimeException("Shader compile failed: " + log);
         }
         return s;
-    }
-
-    public String debugLine() {
-        return String.format(Locale.US, "%.0f км/ч", 0.0f);
     }
 }
