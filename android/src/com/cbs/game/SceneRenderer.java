@@ -488,8 +488,6 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         return new MeshCol(Arrays.copyOf(b.f, b.fn), Arrays.copyOf(b.ix, b.in));
     }
 
-    // ---------------- tree assets ----------------
-
     private void loadTreeAssets() {
         try {
             AssetManager am = surface.getContext().getAssets();
@@ -573,10 +571,8 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             for (int v : ti) b.idx(base + v);
             placed++;
         }
-        forest = new MeshUV(Arrays.copyOf(b.f, b.fn), Arrays.copyOf(b.ix, b.in));
+        forest = new MeshUV(Arrays.copyOf(b.f, b.fn), b.fn, Arrays.copyOf(b.ix, b.in), b.in);
     }
-
-    // ---------------- assets ----------------
 
     private static byte[] readAll(InputStream is) throws IOException {
         ByteArrayOutputStream bo = new ByteArrayOutputStream();
