@@ -10,7 +10,9 @@ public class GameSurface extends GLSurfaceView {
     public volatile boolean brake = false;
     public volatile boolean left = false;
     public volatile boolean right = false;
+    public volatile boolean reverse = false;
     public volatile boolean paused = false;
+    public volatile int region = 0;
 
     private float lastX = 0.0f;
 
@@ -27,6 +29,7 @@ public class GameSurface extends GLSurfaceView {
         brake = false;
         left = false;
         right = false;
+        reverse = false;
     }
 
     @Override
