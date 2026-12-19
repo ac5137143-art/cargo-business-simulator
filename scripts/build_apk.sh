@@ -37,12 +37,15 @@ if [ "$HAVE_SO" -eq 0 ]; then
   exit 1
 fi
 
-for a in truck_body truck_wheel; do
-  if [ -f "$ROOT/android/assets/$a.cbt.gz.b64" ]; then
-    base64 -d "$ROOT/android/assets/$a.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/$a.cbt"
-    ls -l "$OUT/stage/assets/$a.cbt"
-  fi
-done
+if ls "$ROOT"/android/assets/truck_body.part*.b64 >/dev/null 2>&1; then
+  cat "$ROOT"/android/assets/truck_body.part*.b64 | base64 -d | gzip -d > "$OUT/stage/assets/truck_body.cbt"
+elif [ -f "$ROOT/android/assets/truck_body.cbt.gz.b64" ]; then
+  base64 -d "$ROOT/android/assets/truck_body.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/truck_body.cbt"
+fi
+if [ -f "$ROOT/android/assets/truck_wheel.cbt.gz.b64" ]; then
+  base64 -d "$ROOT/android/assets/truck_wheel.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/truck_wheel.cbt"
+fi
+ls -l "$OUT/stage/assets/"
 
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
