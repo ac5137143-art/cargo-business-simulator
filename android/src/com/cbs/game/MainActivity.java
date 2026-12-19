@@ -29,6 +29,7 @@ public class MainActivity extends Activity {
     private static final int FLAG_BRAKE = 2;
     private static final int FLAG_LEFT = 3;
     private static final int FLAG_RIGHT = 4;
+    private static final int FLAG_REVERSE = 5;
 
     private static final int COL_STEER = 0xCC1B3A5A;
     private static final int COL_STEER_P = 0xEE2B5C8C;
@@ -36,14 +37,17 @@ public class MainActivity extends Activity {
     private static final int COL_PEDAL_P = 0xEE375055;
     private static final int COL_ACTION = 0xCC2C3036;
     private static final int COL_ACTION_P = 0xEE4A515A;
+    private static final String[] REGION_NAMES = {"ДЕРЕВНЯ", "БОЛОТО", "ГОРЫ"};
 
     private GameSurface surface;
     private TextView hudText;
     private FrameLayout root;
     private FrameLayout menu;
+    private Button regionBtn;
     private final float[] hud = new float[16];
     private final Handler handler = new Handler(Looper.getMainLooper());
     private SharedPreferences prefs;
+    private int region = 0;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -54,10 +58,12 @@ public class MainActivity extends Activity {
 
         prefs = getSharedPreferences("cbs", Context.MODE_PRIVATE);
         float money = prefs.getFloat("money", 0.0f);
+        region = prefs.getInt("region", 0) % REGION_NAMES.length;
 
         root = new FrameLayout(this);
         root.setFitsSystemWindows(true);
         surface = new GameSurface(this, money);
+        surface.region = region;
         root.addView(surface, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -87,8 +93,9 @@ public class MainActivity extends Activity {
         plp.rightMargin = dp(38);
         plp.bottomMargin = dp(16);
         root.addView(pedals, plp);
-        holdButton(pedals, "ТОРМОЗ", 92, 78, FLAG_BRAKE, 13, COL_PEDAL, COL_PEDAL_P);
-        holdButton(pedals, "ГАЗ", 92, 78, FLAG_GAS, 16, COL_PEDAL, COL_PEDAL_P);
+        holdButton(pedals, "ЗАД", 66, 78, FLAG_REVERSE, 12, COL_STEER, COL_STEER_P);
+        holdButton(pedals, "ТОРМОЗ", 82, 78, FLAG_BRAKE, 12, COL_PEDAL, COL_PEDAL_P);
+        holdButton(pedals, "ГАЗ", 82, 78, FLAG_GAS, 16, COL_PEDAL, COL_PEDAL_P);
 
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
@@ -99,6 +106,7 @@ public class MainActivity extends Activity {
         root.addView(col, clp);
         actionButton(col, "ПОГРУЗИТЬ", 2);
         actionButton(col, "РЕМЕНЬ", 0);
+        actionButton(col, "ЛЕБЁДКА", 5);
         actionButton(col, "КАМЕРА", -1);
         actionButton(col, "МЕНЮ", -2);
 
@@ -115,8 +123,7 @@ public class MainActivity extends Activity {
     }
 
     private FrameLayout.LayoutParams frameLp(int w, int h, int gravity) {
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(w, h, gravity);
-        return lp;
+        return new FrameLayout.LayoutParams(w, h, gravity);
     }
 
     private int dp(int v) {
@@ -126,13 +133,9 @@ public class MainActivity extends Activity {
     private Drawable stateBg(int fill, int pressed, int stroke) {
         StateListDrawable s = new StateListDrawable();
         GradientDrawable gp = new GradientDrawable();
-        gp.setColor(pressed);
-        gp.setCornerRadius(dp(12));
-        gp.setStroke(dp(2), stroke);
+        gp.setColor(pressed); gp.setCornerRadius(dp(12)); gp.setStroke(dp(2), stroke);
         GradientDrawable gn = new GradientDrawable();
-        gn.setColor(fill);
-        gn.setCornerRadius(dp(12));
-        gn.setStroke(dp(2), stroke);
+        gn.setColor(fill); gn.setCornerRadius(dp(12)); gn.setStroke(dp(2), stroke);
         s.addState(new int[]{android.R.attr.state_pressed}, gp);
         s.addState(new int[]{}, gn);
         return s;
@@ -162,16 +165,8 @@ public class MainActivity extends Activity {
             @Override
             public boolean onTouch(View v, MotionEvent e) {
                 int a = e.getActionMasked();
-                if (a == MotionEvent.ACTION_DOWN) {
-                    setFlag(flag, true);
-                    v.setPressed(true);
-                    return true;
-                }
-                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) {
-                    setFlag(flag, false);
-                    v.setPressed(false);
-                    return true;
-                }
+                if (a == MotionEvent.ACTION_DOWN) { setFlag(flag, true); v.setPressed(true); return true; }
+                if (a == MotionEvent.ACTION_UP || a == MotionEvent.ACTION_CANCEL) { setFlag(flag, false); v.setPressed(false); return true; }
                 return false;
             }
         });
@@ -184,6 +179,7 @@ public class MainActivity extends Activity {
             case FLAG_BRAKE: surface.brake = on; break;
             case FLAG_LEFT: surface.left = on; break;
             case FLAG_RIGHT: surface.right = on; break;
+            case FLAG_REVERSE: surface.reverse = on; break;
             default: break;
         }
     }
@@ -192,18 +188,14 @@ public class MainActivity extends Activity {
         Button b = baseButton(label, 11);
         b.setBackground(stateBg(COL_ACTION, COL_ACTION_P, 0x55FFFFFF));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
         lp.topMargin = dp(4);
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (action == -1) {
-                    if (surface != null) surface.renderer.cycleCamera();
-                } else if (action == -2) {
-                    toggleMenu();
-                } else {
-                    Native.action(action);
-                }
+                if (action == -1) { if (surface != null) surface.renderer.cycleCamera(); }
+                else if (action == -2) { toggleMenu(); }
+                else { Native.action(action); }
             }
         });
         col.addView(b, lp);
@@ -219,64 +211,60 @@ public class MainActivity extends Activity {
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(18), dp(16), dp(18), dp(18));
+        panel.setPadding(dp(18), dp(14), dp(18), dp(16));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(0xFF1A1D24);
         bg.setCornerRadius(dp(18));
         bg.setStroke(dp(2), 0x66FFFFFF);
         panel.setBackground(bg);
-        FrameLayout.LayoutParams plp = frameLp(dp(320), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        menu.addView(panel, plp);
+        menu.addView(panel, frameLp(dp(320), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
 
         TextView title = new TextView(this);
         title.setText("ПАУЗА");
         title.setTextColor(Color.WHITE);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, dp(10));
+        title.setPadding(0, 0, 0, dp(8));
         panel.addView(title);
 
         menuButton(panel, "ПРОДОЛЖИТЬ", new Runnable() {
-            @Override
-            public void run() {
-                toggleMenu();
-            }
+            @Override public void run() { toggleMenu(); }
         });
         menuButton(panel, "СБРОС МАШИНЫ", new Runnable() {
-            @Override
-            public void run() {
-                Native.action(3);
-                toggleMenu();
-            }
+            @Override public void run() { Native.action(3); toggleMenu(); }
         });
         menuButton(panel, "НОВЫЙ ЗАКАЗ", new Runnable() {
-            @Override
-            public void run() {
-                Native.action(4);
-                toggleMenu();
-            }
+            @Override public void run() { Native.action(4); toggleMenu(); }
         });
+        regionBtn = menuButton(panel, "", new Runnable() {
+            @Override public void run() { cycleRegion(); }
+        });
+        regionBtn.setText("ЛОКАЦИЯ: " + REGION_NAMES[region]);
         menuButton(panel, "ВЫХОД", new Runnable() {
-            @Override
-            public void run() {
-                finish();
-            }
+            @Override public void run() { finish(); }
         });
     }
 
-    private void menuButton(LinearLayout panel, String label, final Runnable r) {
+    private Button menuButton(LinearLayout panel, String label, final Runnable r) {
         Button b = baseButton(label, 13);
         b.setBackground(stateBg(COL_ACTION, COL_ACTION_P, 0x55FFFFFF));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
         lp.topMargin = dp(6);
         b.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                r.run();
-            }
+            @Override public void onClick(View v) { r.run(); }
         });
         panel.addView(b, lp);
+        return b;
+    }
+
+    private void cycleRegion() {
+        region = (region + 1) % REGION_NAMES.length;
+        surface.region = region;
+        if (regionBtn != null) regionBtn.setText("ЛОКАЦИЯ: " + REGION_NAMES[region]);
+        prefs.edit().putInt("region", region).apply();
+        surface.renderer.requestReload();
+        toggleMenu();
     }
 
     private void toggleMenu() {
@@ -312,8 +300,8 @@ public class MainActivity extends Activity {
                             ? String.format(Locale.US, "ЗАКАЗ ВЫПОЛНЕН +%.0f $", hud[9])
                             : String.format(Locale.US, "кузов %d/3   ремни %d", (int) hud[8], (int) hud[2]);
                     hudText.setText(String.format(Locale.US,
-                            "%3.0f км/ч   %s\nурон %.0f%%   $%.0f\n%s",
-                            hud[0], status, hud[3] * 100.0f, hud[4], msg));
+                            "%3.0f км/ч  [%s]  %s\nурон %.0f%%   $%.0f\n%s",
+                            hud[0], REGION_NAMES[region], status, hud[3] * 100.0f, hud[4], msg));
                 }
             } catch (Throwable t) {
                 hudText.setText("native error: " + t);
@@ -326,17 +314,13 @@ public class MainActivity extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e) {
         boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
         switch (e.getKeyCode()) {
-            case KeyEvent.KEYCODE_DPAD_UP:
-                surface.gas = down;
-                return true;
-            case KeyEvent.KEYCODE_DPAD_DOWN:
-                surface.brake = down;
-                return true;
-            case KeyEvent.KEYCODE_DPAD_LEFT:
-                surface.left = down;
-                return true;
-            case KeyEvent.KEYCODE_DPAD_RIGHT:
-                surface.right = down;
+            case KeyEvent.KEYCODE_DPAD_UP: surface.gas = down; return true;
+            case KeyEvent.KEYCODE_DPAD_DOWN: surface.brake = down; return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT: surface.left = down; return true;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: surface.right = down; return true;
+            case KeyEvent.KEYCODE_BUTTON_B: surface.reverse = down; return true;
+            case KeyEvent.KEYCODE_BUTTON_X:
+                if (down) Native.action(5);
                 return true;
             case KeyEvent.KEYCODE_DPAD_CENTER:
             case KeyEvent.KEYCODE_ENTER:
@@ -349,8 +333,6 @@ public class MainActivity extends Activity {
                 if (down && surface != null) surface.renderer.cycleCamera();
                 return true;
             case KeyEvent.KEYCODE_MENU:
-                if (down) toggleMenu();
-                return true;
             case KeyEvent.KEYCODE_BACK:
                 if (down) toggleMenu();
                 return true;
@@ -365,7 +347,7 @@ public class MainActivity extends Activity {
         super.onPause();
         if (surface != null && surface.renderer.ready) {
             Native.hud(hud);
-            prefs.edit().putFloat("money", hud[4]).apply();
+            prefs.edit().putFloat("money", hud[4]).putInt("region", region).apply();
         }
         if (surface != null) surface.onPause();
     }
