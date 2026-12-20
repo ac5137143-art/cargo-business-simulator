@@ -51,10 +51,15 @@ bs = pathlib.Path('scripts/build_apk.sh')
 b = bs.read_text()
 if 'MAPTRY' not in b:
     tryb = '''echo MAPTRY
-M25=$(curl -sL --max-time 40 -A 'Mozilla/5.0' "https://tmpfiles.org/wgAhh2gX3ALs/map5.gz" | grep -oE 'https://tmpfiles.org/dl/[^"]+' | head -1 || true)
-if [ -n "$M25" ]; then
-  curl -sL --max-time 120 -A 'Mozilla/5.0' -e 'https://tmpfiles.org/' -o /tmp/m25.bin "$M25" || true
-  if gzip -t /tmp/m25.bin 2>/dev/null; then gzip -dc /tmp/m25.bin > "$OUT/stage/assets/map.cbt"; echo MAPTRY OK; fi
+M1=$(curl -sL --max-time 40 -A 'Mozilla/5.0' "https://tmpfiles.org/w5Aqh2KzKxUr/origmap.gz" | grep -oE 'https://tmpfiles.org/dl/[^"]+' | head -1 || true)
+if [ -n "$M1" ]; then
+  curl -sL --max-time 180 -A 'Mozilla/5.0' -e 'https://tmpfiles.org/' -o /tmp/m1.bin "$M1" || true
+  if gzip -t /tmp/m1.bin 2>/dev/null; then gzip -dc /tmp/m1.bin > "$OUT/stage/assets/map.cbt"; echo MAPTRY map OK; fi
+fi
+M2=$(curl -sL --max-time 40 -A 'Mozilla/5.0' "https://tmpfiles.org/wxAPhyK1KiWo/origh.gz" | grep -oE 'https://tmpfiles.org/dl/[^"]+' | head -1 || true)
+if [ -n "$M2" ]; then
+  curl -sL --max-time 60 -A 'Mozilla/5.0' -e 'https://tmpfiles.org/' -o /tmp/m2.bin "$M2" || true
+  if gzip -t /tmp/m2.bin 2>/dev/null; then gzip -dc /tmp/m2.bin > "$OUT/stage/assets/map_heights.i8"; echo MAPTRY h OK; fi
 fi
 '''
     b = b.replace('echo MAPB64', tryb + 'echo MAPB64', 1)
@@ -62,5 +67,9 @@ fi
     guard = 'if [ ! -f "$OUT/stage/assets/map.cbt" ]; then ' + catline + '; fi'
     if catline in b and 'if [ ! -f "$OUT/stage/assets/map.cbt" ]; then cat' not in b:
         b = b.replace(catline, guard, 1)
+    hline = 'base64 -d "$ROOT/android/assets/map_h.b64" | gzip -dc > "$OUT/stage/assets/map_heights.i8"'
+    hguard = 'if [ ! -f "$OUT/stage/assets/map_heights.i8" ]; then ' + hline + '; fi'
+    if hline in b and 'if [ ! -f "$OUT/stage/assets/map_heights.i8" ]; then base64' not in b:
+        b = b.replace(hline, hguard, 1)
     bs.write_text(b)
     print('patch5 build_apk ok')
