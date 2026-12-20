@@ -44,8 +44,44 @@ if 'map5i' not in s:
                   'for (int i = 0; i < ni; i++) idx[i] = b.getInt(); // map5i', 1)
 s = s.replace('        if (mapOn && mapMesh != null) mapMesh.draw(); else { terrain.draw(); veg.draw(); }',
               '        if (mapOn && mapMesh != null) { GLES30.glDisable(GLES30.GL_CULL_FACE); mapMesh.draw(); GLES30.glEnable(GLES30.GL_CULL_FACE); } else { terrain.draw(); veg.draw(); }', 1)
-sr.write_text(s)
-print('patch5 renderer ok')
+if 'freeCam' not in s:
+    s = s.replace('    public volatile int camMode = 0;',
+                  '    public volatile int camMode = 0;\n    public volatile float camPitch = 0.0f;', 1)
+    s = s.replace('    private int lastMode = -1;',
+                  '    private int lastMode = -1;\n    private float freeX = 0f, freeY = 0f, freeZ = 0f;\n    private boolean freeInit = false; // freeCam', 1)
+    s = s.replace('camMode = (camMode + 1) & 3;', 'camMode = (camMode + 1) % 5;', 1)
+    s = s.replace('            Native.step(dt, throttle, brake, steer, 0.0f);',
+                  '            if (camMode != 4) Native.step(dt, throttle, brake, steer, 0.0f);', 1)
+    free = '''        if (camMode == 4) {
+            if (!freeInit) { freeX = camX; freeY = camY; freeZ = camZ; freeInit = true; }
+            float yaw = camYaw;
+            float pit = Math.max(-1.3f, Math.min(1.3f, camPitch));
+            float cp2 = (float) Math.cos(pit), sp2 = (float) Math.sin(pit);
+            float ffx = (float) Math.sin(yaw) * cp2, ffy = -sp2, ffz = (float) Math.cos(yaw) * cp2;
+            float spd = (surface.gas ? 16f : 0f) - (surface.brake ? 16f : 0f);
+            float strf = (surface.left ? 1f : 0f) - (surface.right ? 1f : 0f);
+            float hx = (float) Math.sin(yaw), hz = (float) Math.cos(yaw);
+            freeX += (ffx * spd - hz * strf * 12f) * dt;
+            freeY += (ffy * spd) * dt;
+            freeZ += (ffz * spd + hx * strf * 12f) * dt;
+            eyeX = freeX; eyeY = freeY; eyeZ = freeZ;
+            tx = freeX + ffx * 10f; ty = freeY + ffy * 10f; tz = freeZ + ffz * 10f;
+            snap = true;
+        } else if (camMode == 2) {'''
+    s = s.replace('        if (camMode == 2) {', free, 1)
+    s = s.replace('        if (camMode == 2) {\n            eyeX = px + fx * 1.1f;', '        if (camMode == 2) {\n            eyeX = px + fx * 1.1f;', 1)
+    sr.write_text(s)
+    print('patch5 freecam ok')
+
+gs = pathlib.Path('android/src/com/cbs/game/GameSurface.java')
+g = gs.read_text()
+if 'lastY' not in g:
+    g = g.replace('    private float lastX = 0.0f;', '    private float lastX = 0.0f;\n    private float lastY = 0.0f;', 1)
+    g = g.replace('            lastX = e.getX();\n            return true;', '            lastX = e.getX();\n            lastY = e.getY();\n            return true;', 1)
+    g = g.replace('            float dx = e.getX() - lastX;\n            lastX = e.getX();\n            renderer.camYaw += dx * 0.006f;',
+                  '            float dx = e.getX() - lastX;\n            float dy = e.getY() - lastY;\n            lastX = e.getX();\n            lastY = e.getY();\n            renderer.camYaw += dx * 0.006f;\n            renderer.camPitch -= dy * 0.004f;', 1)
+    gs.write_text(g)
+    print('patch5 pitch ok')
 
 bs = pathlib.Path('scripts/build_apk.sh')
 b = bs.read_text()
