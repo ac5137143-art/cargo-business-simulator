@@ -34,4 +34,16 @@ if 'compute_aabb' not in w:
     if a >= 0 and b > a:
         w = w[:a] + new + w[b:]
         wp.write_text(w)
-        print('patch5 ok')
+        print('patch5 world ok')
+
+sr = pathlib.Path('android/src/com/cbs/game/SceneRenderer.java')
+s = sr.read_text()
+if 'mapFlip' not in s:
+    old = '            int[] idx = new int[ni];\n            for (int i = 0; i < ni; i++) idx[i] = b.getShort() & 0xFFFF;'
+    newi = old + '\n            for (int t = 0; t + 2 < ni; t += 3) { int tmp = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = tmp; } // mapFlip'
+    if old in s:
+        s = s.replace(old, newi, 1)
+    s = s.replace('        if (mapOn && mapMesh != null) mapMesh.draw(); else { terrain.draw(); veg.draw(); }',
+                  '        if (mapOn && mapMesh != null) { GLES30.glDisable(GLES30.GL_CULL_FACE); mapMesh.draw(); GLES30.glEnable(GLES30.GL_CULL_FACE); } else { terrain.draw(); veg.draw(); }', 1)
+    sr.write_text(s)
+    print('patch5 renderer ok')
