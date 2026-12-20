@@ -39,14 +39,11 @@ if 'compute_aabb' not in w:
 
 sr = pathlib.Path('android/src/com/cbs/game/SceneRenderer.java')
 s = sr.read_text()
-old_draw = '        if (mapOn && mapMesh != null) mapMesh.draw(); else { terrain.draw(); veg.draw(); }'
-new_draw = '        if (mapOn && mapMesh != null) { GLES30.glDisable(GLES30.GL_CULL_FACE); mapMesh.draw(); GLES30.glEnable(GLES30.GL_CULL_FACE); } else { terrain.draw(); veg.draw(); }'
-if old_draw in s:
-    s = s.replace(old_draw, new_draw, 1)
-if 'mapFlipNo' not in s and 'mapFlip' in s:
-    # убрать прежний разворот обхода (если есть)
-    flip = '\n            for (int t = 0; t + 2 < ni; t += 3) { int tmp = idx[t + 1]; idx[t + 1] = idx[t + 2]; idx[t + 2] = tmp; } // mapFlip'
-    s = s.replace(flip, ' // mapFlipNo', 1)
+if 'map5i' not in s:
+    s = s.replace('for (int i = 0; i < ni; i++) idx[i] = b.getShort() & 0xFFFF;',
+                  'for (int i = 0; i < ni; i++) idx[i] = b.getInt(); // map5i', 1)
+s = s.replace('        if (mapOn && mapMesh != null) mapMesh.draw(); else { terrain.draw(); veg.draw(); }',
+              '        if (mapOn && mapMesh != null) { GLES30.glDisable(GLES30.GL_CULL_FACE); mapMesh.draw(); GLES30.glEnable(GLES30.GL_CULL_FACE); } else { terrain.draw(); veg.draw(); }', 1)
 sr.write_text(s)
 print('patch5 renderer ok')
 
@@ -54,9 +51,9 @@ bs = pathlib.Path('scripts/build_apk.sh')
 b = bs.read_text()
 if 'MAPTRY' not in b:
     tryb = '''echo MAPTRY
-M25=$(curl -sL --max-time 40 -A 'Mozilla/5.0' "https://tmpfiles.org/wlAihweLxm3G/mapfull.gz" | grep -oE 'https://tmpfiles.org/dl/[^"]+' | head -1 || true)
+M25=$(curl -sL --max-time 40 -A 'Mozilla/5.0' "https://tmpfiles.org/wgAhh2gX3ALs/map5.gz" | grep -oE 'https://tmpfiles.org/dl/[^"]+' | head -1 || true)
 if [ -n "$M25" ]; then
-  curl -sL --max-time 90 -A 'Mozilla/5.0' -e 'https://tmpfiles.org/' -o /tmp/m25.bin "$M25" || true
+  curl -sL --max-time 120 -A 'Mozilla/5.0' -e 'https://tmpfiles.org/' -o /tmp/m25.bin "$M25" || true
   if gzip -t /tmp/m25.bin 2>/dev/null; then gzip -dc /tmp/m25.bin > "$OUT/stage/assets/map.cbt"; echo MAPTRY OK; fi
 fi
 '''
