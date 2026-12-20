@@ -19,9 +19,7 @@ pub extern "system" fn Java_com_cbs_game_Native_destroy(_env: JNIEnv, _class: JC
 }
 
 #[no_mangle]
-pub extern "system" fn Java_com_cbs_game_Native_step(
-    _env: JNIEnv, _class: JClass, dt: jfloat, throttle: jfloat, brake: jfloat, steer: jfloat, handbrake: jfloat,
-) {
+pub extern "system" fn Java_com_cbs_game_Native_step(_env: JNIEnv, _class: JClass, dt: jfloat, throttle: jfloat, brake: jfloat, steer: jfloat, handbrake: jfloat) {
     if let Ok(mut g) = WORLD.lock() {
         if let Some(w) = g.as_mut() { w.step(dt, Input { throttle, brake, steer, handbrake }); }
     }
@@ -29,9 +27,7 @@ pub extern "system" fn Java_com_cbs_game_Native_step(
 
 #[no_mangle]
 pub extern "system" fn Java_com_cbs_game_Native_action(_env: JNIEnv, _class: JClass, code: jint) {
-    if let Ok(mut g) = WORLD.lock() {
-        if let Some(w) = g.as_mut() { w.action(code); }
-    }
+    if let Ok(mut g) = WORLD.lock() { if let Some(w) = g.as_mut() { w.action(code); } }
 }
 
 #[no_mangle]
@@ -81,9 +77,22 @@ pub extern "system" fn Java_com_cbs_game_Native_mudInfo(mut env: JNIEnv, _class:
             let n = w.mud.len().min(12);
             buf[0] = n as f32;
             for (i, m) in w.mud.iter().take(n).enumerate() {
-                buf[1 + i * 3] = m[0];
-                buf[2 + i * 3] = m[1];
-                buf[3 + i * 3] = m[2];
+                buf[1 + i * 3] = m[0]; buf[2 + i * 3] = m[1]; buf[3 + i * 3] = m[2];
+            }
+        }
+    }
+    let _ = env.set_float_array_region(&out, 0, &buf);
+}
+
+#[no_mangle]
+pub extern "system" fn Java_com_cbs_game_Native_vegInfo(mut env: JNIEnv, _class: JClass, out: JFloatArray) {
+    let mut buf = [0.0f32; 1 + 200 * 3];
+    if let Ok(g) = WORLD.lock() {
+        if let Some(w) = g.as_ref() {
+            let n = w.ev.len().min(200);
+            buf[0] = n as f32;
+            for (i, t) in w.ev.iter().take(n).enumerate() {
+                buf[1 + i * 3] = t[0]; buf[2 + i * 3] = t[1]; buf[3 + i * 3] = t[2];
             }
         }
     }
@@ -101,7 +110,5 @@ pub extern "system" fn Java_com_cbs_game_Native_message(mut env: JNIEnv, _class:
 
 #[no_mangle]
 pub extern "system" fn Java_com_cbs_game_Native_setMoney(_env: JNIEnv, _class: JClass, m: jfloat) {
-    if let Ok(mut g) = WORLD.lock() {
-        if let Some(w) = g.as_mut() { w.set_money(m); }
-    }
+    if let Ok(mut g) = WORLD.lock() { if let Some(w) = g.as_mut() { w.set_money(m); } }
 }
