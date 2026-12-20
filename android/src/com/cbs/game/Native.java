@@ -16,6 +16,7 @@ public final class Native {
     public static native void terrainInfo(float[] out);
     public static native void terrainHeights(float[] out);
     public static native void mudInfo(float[] out);
+    public static native void vegInfo(float[] out);
     public static native String message();
     public static native void setMoney(float m);
 }
