@@ -1,0 +1,39 @@
+build-tools: /usr/local/lib/android/sdk/build-tools/37.0.0
+platform:    /usr/local/lib/android/sdk/platforms/android-38.0-beta1
+-rwxr-xr-x 2 runner runner 1921824 Dec 21 14:16 /home/runner/work/cargo-business-simulator/cargo-business-simulator/core/target/aarch64-linux-android/release/libcbs.so
+-rwxr-xr-x 2 runner runner 1423124 Dec 21 14:16 /home/runner/work/cargo-business-simulator/cargo-business-simulator/core/target/armv7-linux-androideabi/release/libcbs.so
+MAPURL
+MAPTRY
+MAPB64
+total 120
+-rw-r--r-- 1 runner runner 19807 Dec 21 14:16 map.cbt
+-rw-r--r-- 1 runner runner 14641 Dec 21 14:16 map_heights.i8
+-rw-r--r-- 1 runner runner 19692 Dec 21 14:16 tree.cbt
+-rw-r--r-- 1 runner runner 14880 Dec 21 14:16 tree_atlas.png
+-rw-r--r-- 1 runner runner 44608 Dec 21 14:16 truck_body.cbt
+-rw-r--r-- 1 runner runner  3280 Dec 21 14:16 truck_wheel.cbt
+warning: [options] bootstrap class path is not set in conjunction with -source 8
+  not setting the bootstrap class path may lead to class files that cannot run on JDK 8
+    --release 8 is recommended instead of -source 8 -target 8 because it sets the bootstrap class path automatically
+warning: [options] source value 8 is obsolete and will be removed in a future release
+warning: [options] target value 8 is obsolete and will be removed in a future release
+warning: [options] To suppress warnings about obsolete options, use -Xlint:-options.
+/home/runner/work/cargo-business-simulator/cargo-business-simulator/android/src/com/cbs/game/MainActivity.java:199: error: cannot find symbol
+                        surface.renderer.freeCam = !surface.renderer.freeCam;
+                                        ^
+  symbol:   variable freeCam
+  location: variable renderer of type SceneRenderer
+/home/runner/work/cargo-business-simulator/cargo-business-simulator/android/src/com/cbs/game/MainActivity.java:199: error: cannot find symbol
+                        surface.renderer.freeCam = !surface.renderer.freeCam;
+                                                                    ^
+  symbol:   variable freeCam
+  location: variable renderer of type SceneRenderer
+/home/runner/work/cargo-business-simulator/cargo-business-simulator/android/src/com/cbs/game/MainActivity.java:200: error: cannot find symbol
+                        if (surface.renderer.freeCam) surface.clearInput();
+                                            ^
+  symbol:   variable freeCam
+  location: variable renderer of type SceneRenderer
+Note: /home/runner/work/cargo-business-simulator/cargo-business-simulator/android/src/com/cbs/game/MainActivity.java uses or overrides a deprecated API.
+Note: Recompile with -Xlint:deprecation for details.
+3 errors
+4 warnings
