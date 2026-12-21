@@ -13,13 +13,21 @@ if 'private float freeX' not in s:
     s = s.replace('    private int lastMode = -1;',
                   '    private int lastMode = -1;\n    private float freeX = 0f, freeY = 0f, freeZ = 0f;\n    private boolean freeInit = false;', 1)
 
-if 'if (freeCam || camMode == 4) {' not in s:
+if 'if (camMode == 4) {' in s:
+    s = s.replace('if (camMode == 4) {', 'if (freeCam || camMode == 4) {', 1)
+    print('patch10 linked freeCam to mode 4')
+
+if 'if (camMode != 4) Native.step' in s:
+    s = s.replace('if (camMode != 4) Native.step', 'if (!freeCam && camMode != 4) Native.step', 1)
+    print('patch10 step guard')
+
+if 'if (camMode == 4 || freeCam) {' not in s and 'if (freeCam || camMode == 4) {' not in s:
     anchor = '''        float eyeX, eyeY, eyeZ, tx, ty, tz;
         boolean snap = false;
         if (camMode == 2) {'''
     block = '''        float eyeX, eyeY, eyeZ, tx, ty, tz;
         boolean snap = false;
-        if (freeCam || camMode == 4) {
+        if (freeCam) {
             if (!freeInit) { freeX = camX; freeY = camY; freeZ = camZ; freeInit = true; }
             float pit = Math.max(-1.3f, Math.min(1.3f, camPitch));
             float cp2 = (float) Math.cos(pit), sp2 = (float) Math.sin(pit);
@@ -36,14 +44,9 @@ if 'if (freeCam || camMode == 4) {' not in s:
         } else if (camMode == 2) {'''
     if anchor in s:
         s = s.replace(anchor, block, 1)
-        print('patch10 block ok')
+        print('patch10 block inserted')
     else:
-        print('patch10 anchor MISSING')
-
-if 'Native.step(dt, throttle, brake, steer, 0.0f);' in s and '!freeCam' not in s:
-    s = s.replace('            Native.step(dt, throttle, brake, steer, 0.0f);',
-                  '            if (!freeCam) Native.step(dt, throttle, brake, steer, 0.0f);', 1)
-    print('patch10 step ok')
+        print('patch10 anchor MISSING (block already there?)')
 
 sr.write_text(s)
 
