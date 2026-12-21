@@ -41,7 +41,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Patch android sources
-        run: python3 scripts/patch_android.py && python3 scripts/patch_android2.py && python3 scripts/patch_android3.py && python3 scripts/patch_android4.py && python3 scripts/patch_android5.py
+        run: |
+          for p in 2 3 4 5 6; do
+            if [ -f scripts/patch_android$p.py ]; then python3 scripts/patch_android$p.py; fi
+          done
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi
