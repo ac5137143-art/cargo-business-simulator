@@ -44,7 +44,7 @@ jobs:
         run: |
           set -e
           python3 scripts/patch_android.py
-          for p in 2 3 4 5 6 7 8 9 10; do
+          for p in 2 3 4 5 6 7 8 9 10 11; do
             if [ -f "scripts/patch_android$p.py" ]; then python3 "scripts/patch_android$p.py"; fi
           done
       - uses: dtolnay/rust-toolchain@stable
