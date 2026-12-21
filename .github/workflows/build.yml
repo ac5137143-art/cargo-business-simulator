@@ -43,7 +43,7 @@ jobs:
       - name: Patch android sources
         run: |
           python3 scripts/patch_android.py
-          for p in 2 3 4 5 6; do
+          for p in 2 3 4 5 6 7; do
             if [ -f scripts/patch_android$p.py ]; then python3 scripts/patch_android$p.py; fi
           done
       - uses: dtolnay/rust-toolchain@stable
