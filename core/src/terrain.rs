@@ -50,19 +50,28 @@ fn raw_height(x: f32, z: f32, region: u8) -> f32 {
     let yard_d = (x * x + z * z).sqrt();
     let outside = smoothstep(24.0, 50.0, yard_d);
 
-    let (a1, a2, a3, rim) = match region {
-        1 => (3.4, 1.0, 0.35, 0.3),
-        2 => (17.0, 5.5, 0.9, 3.5),
-        _ => (9.0, 2.4, 0.5, 2.5),
+    let (a1, a2, peak) = match region {
+        1 => (3.0, 0.8, 7.0),
+        2 => (13.0, 4.0, 30.0),
+        _ => (7.0, 2.0, 22.0),
     };
     let big = (fbm(x * 0.016 + 11.3, z * 0.016 + 4.7) - 0.5) * a1;
     let med = (fbm(x * 0.06 + 2.1, z * 0.06 + 9.4) - 0.5) * a2;
-    let small = (fbm(x * 0.19, z * 0.19) - 0.5) * a3;
-    let mut hills = big + med + small + smoothstep(70.0, 118.0, yard_d) * rim;
+    let ridge = 1.0 - (2.0 * fbm(x * 0.028 + 5.0, z * 0.028 + 1.0) - 1.0).abs();
+    let mut hills = big + med + smoothstep(48.0, 112.0, yard_d) * ridge.powi(3) * peak;
+
     if region == 1 {
-        hills = hills * 0.6 + (fbm(x * 0.04 + 7.0, z * 0.04 + 3.0) - 0.5) * 1.6;
+        hills += 1.3 * (x * 0.11 + z * 0.05 + 3.0 * vnoise(x * 0.03, z * 0.03)).sin().abs();
     }
-    let mut h = outside * hills;
+    if region == 2 {
+        let t = hills / 4.0;
+        hills = (t.floor() + smoothstep(0.55, 1.0, t - t.floor())) * 4.0;
+    }
+
+    let river_x = 38.0 + 12.0 * (z * 0.045).sin();
+    hills -= 2.5 * (1.0 - smoothstep(3.0, 11.0, (x - river_x).abs()));
+
+    let mut h = outside * hills.max(-3.0);
 
     let ph = pad_height();
     let pd = (x * x + (z - 90.0) * (z - 90.0)).sqrt();
@@ -75,7 +84,7 @@ fn raw_height(x: f32, z: f32, region: u8) -> f32 {
     h = h * (1.0 - corridor) + ph * corridor;
 
     let waves = 0.12 * (z * 0.28).sin() * smoothstep(20.0, 34.0, z) * corridor;
-    let bumps = 0.25 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
+    let bumps = 0.15 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
     h + waves + bumps
 }
 
