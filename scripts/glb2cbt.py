@@ -1,3 +1,4 @@
 import make_models
 import upgrade_java
 import upgrade_terrain
+import upgrade_fix
