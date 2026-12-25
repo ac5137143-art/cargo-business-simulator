@@ -5,3 +5,4 @@ import upgrade_fix
 import upgrade_orders
 import upgrade_big
 import upgrade_stream
+import upgrade_career
