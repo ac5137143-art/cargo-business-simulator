@@ -26,3 +26,17 @@ sub(T, '    let ph = pad_height();', '''    let main = if z > -3.0 && z < 92.0 {
 # old box road (terrain showed through it)
 r = Path('core/src/render.rs')
 r.write_text(''.join(l for l in r.read_text().splitlines(True) if 'vector![7.5, 0.05, 78.0]' not in l))
+
+# ground editing: swap the terrain shape, leave vehicles where they are
+W = Path('core/src/world.rs')
+s = W.read_text()
+i = s.index('let mut old', s.index('fn set_map_heights'))
+j = s.index('\n', s.index('self.truck.reset(', i)) + 1
+s = s[:i] + '''let (v, i) = self.terrain.vertices_and_indices();
+        if let Ok(shape) = SharedShape::trimesh(v, i) {
+            let found = self.colliders.iter().find(|(_, c)| c.shape().as_trimesh().is_some() && c.compute_aabb().half_extents().x > 100.0).map(|(h, _)| h);
+            if let Some(c) = found.and_then(|h| self.colliders.get_mut(h)) { c.set_shape(shape); }
+        }
+        for (_, b) in self.bodies.iter_mut() { b.wake_up(true); }
+''' + s[j:]
+W.write_text(s)
