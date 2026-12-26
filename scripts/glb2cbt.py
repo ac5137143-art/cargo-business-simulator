@@ -8,3 +8,6 @@ import upgrade_stream
 import upgrade_career
 import upgrade_forest
 import upgrade_extras
+
+# MeshCol takes only the two arrays
+upgrade_java.sub('SceneRenderer.java', 'new MeshCol(Arrays.copyOf(b.f, b.fn), b.fn, Arrays.copyOf(b.ix, b.in), b.in);', 'new MeshCol(Arrays.copyOf(b.f, b.fn), Arrays.copyOf(b.ix, b.in));')
