@@ -7,3 +7,4 @@ import upgrade_big
 import upgrade_stream
 import upgrade_career
 import upgrade_forest
+import upgrade_extras
