@@ -15,3 +15,7 @@ upgrade_java.sub('SceneRenderer.java', 'new MeshCol(Arrays.copyOf(b.f, b.fn), b.
 import upgrade_world
 import upgrade_gen
 import upgrade_bike
+
+# the camera code lives in another method than the physics step, so the bike is a field
+upgrade_java.sub('SceneRenderer.java', 'Bike bike = surface.bikeSim;\n        if (bike.riding && camMode', 'bike = surface.bikeSim;\n        if (bike.riding && camMode')
+upgrade_java.sub('SceneRenderer.java', 'private MeshCol bikeBody, bikeWheel;', 'private MeshCol bikeBody, bikeWheel;\n    private Bike bike = new Bike();')
