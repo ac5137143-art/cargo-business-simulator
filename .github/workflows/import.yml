@@ -1,4 +1,4 @@
-name: import
+name: import2
 
 on:
   workflow_dispatch:
@@ -20,8 +20,8 @@ jobs:
           cat /tmp/p1 /tmp/p2 /tmp/p3 | base64 -d | gunzip > /tmp/payload.tar
           echo "65b12151f0220b98bb829f96cd52b123e1a2ec1fe572925b9dc86b8440586314  /tmp/payload.tar" | sha256sum -c -
           tar xf /tmp/payload.tar
+          git checkout -- .github/workflows/ || true
           echo "IMPORT_OK"
-          rm -f .github/workflows/import.yml
       - name: Commit
         run: |
           git config user.email ci@users.noreply.github.com
