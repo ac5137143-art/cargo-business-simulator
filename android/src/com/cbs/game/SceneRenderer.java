@@ -833,17 +833,6 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             rocks++;
         }
 
-        float[] pw = {0.86f, 0.86f, 0.84f}, pwt = {0.9f, 0.9f, 0.88f};
-        float[] pr = {0.75f, 0.12f, 0.10f}, prt = {0.8f, 0.14f, 0.1f};
-        for (float z = 2f; z < 86f; z += 12f) {
-            for (int side = -1; side <= 1; side += 2) {
-                float x = side * 4.6f;
-                float y = heightAt(x, z);
-                addPart(b, gBox, x, y + 0.42f, z, 0.14f, 0.84f, 0.14f, 0f, pw, pwt);
-                addPart(b, gBox, x, y + 0.74f, z, 0.16f, 0.16f, 0.16f, 0f, pr, prt);
-            }
-        }
-
         float[] mb = {0.20f, 0.14f, 0.09f}, mt = {0.27f, 0.19f, 0.12f};
         for (int i = 0; i < mudN; i++) {
             float cx = mudBuf[1 + i * 3], cz = mudBuf[2 + i * 3], r = mudBuf[3 + i * 3];
@@ -1191,8 +1180,25 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
         camY += (eyeY - camY) * k;
         camZ += (eyeZ - camZ) * k;
 
-        if (surface.firstPerson && bike.riding) { camX = px; camY = bike.y + 1.3f; camZ = pz; tx = px + fx * 10f; ty = camY - 1f; tz = pz + fz * 10f; }
-        if (surface.firstPerson && !bike.riding) { float hx = pose[3], hz = pose[5]; camX = pose[0] + hx * 0.5f + hz * 0.3f; camY = pose[1] + 1.25f; camZ = pose[2] + hz * 0.5f - hx * 0.3f; tx = camX + hx * 10f; ty = camY - 1.6f; tz = camZ + hz * 10f; }
+        if (surface.firstPerson) {
+            // от первого лица: обзор крутится свайпом (camYaw — по горизонтали, fpPitch — по вертикали)
+            float yaw0 = (float) Math.atan2(fx, fz) + surface.camYaw;
+            float pit = surface.fpPitch;
+            float cp = (float) Math.cos(pit), sp = (float) Math.sin(pit);
+            float lookX = (float) Math.sin(yaw0) * cp, lookY = -sp, lookZ = (float) Math.cos(yaw0) * cp;
+            if (bike.riding) {
+                camX = px + fx * 0.25f;
+                camY = bike.y + 1.28f;
+                camZ = pz + fz * 0.25f;
+            } else {
+                float hx = pose[3], hz = pose[5];
+                camX = pose[0] + hx * 0.45f + hz * 0.28f;
+                camY = pose[1] + 1.45f;
+                camZ = pose[2] + hz * 0.45f - hx * 0.28f;
+            }
+            tx = camX + lookX * 10f; ty = camY + lookY * 10f; tz = camZ + lookZ * 10f;
+            if (System.currentTimeMillis() - surface.camTouch > 3500L) surface.camYaw *= Math.max(0f, 1f - 2f * dt);
+        }
         if (!surface.firstPerson) {
             float want = (float) Math.atan2(fx, fz);
             camHeading += (float) Math.atan2(Math.sin(want - camHeading), Math.cos(want - camHeading)) * Math.min(1f, 5f * dt);
@@ -1204,6 +1210,10 @@ public class SceneRenderer implements GLSurfaceView.Renderer {
             tx = px; ty = py + 1.4f; tz = pz;
         }
         Matrix.setLookAtM(view, 0, camX, camY, camZ, tx, ty, tz, 0.0f, 1.0f, 0.0f);
+        if (surface.firstPerson && bike.riding) {
+            // крен камеры вместе с мотоциклом
+            Matrix.rotateM(view, 0, (float) Math.toDegrees(-bike.lean) * 0.75f, 0f, 0f, 1f);
+        }
         Matrix.multiplyMM(projView, 0, proj, 0, view, 0);
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT);
 

@@ -106,13 +106,6 @@ impl World {
             let c = ColliderBuilder::cylinder(hh, r).translation(vector![t[0], y, t[1]]).friction(0.8).build();
             colliders.insert_with_parent(c, ground, &mut bodies);
         }
-        for z in [2.0f32, 14.0, 26.0, 38.0, 50.0, 62.0, 74.0, 86.0] {
-            for sx in [-4.6f32, 4.6] {
-                let y = terrain.height_at(sx, z) + 0.42;
-                let c = ColliderBuilder::cuboid(0.08, 0.42, 0.08).translation(vector![sx, y, z]).friction(0.6).build();
-                colliders.insert_with_parent(c, ground, &mut bodies);
-            }
-        }
         let walls = [(-499.0f32, 0.0f32, 0.6f32, 500.0f32), (499.0, 0.0, 0.6, 500.0), (0.0, -499.0, 500.0, 0.6), (0.0, 499.0, 500.0, 0.6)];
         for (px, pz, hx, hz) in walls {
             let wb = bodies.insert(RigidBodyBuilder::fixed());
@@ -277,7 +270,7 @@ impl World {
         let tp = self.body_pos(self.truck.body);
         let tr = self.body_rot(self.truck.body);
         let local = tr.inverse_transform_vector(&(self.body_pos(c.body) - tp));
-        local.x.abs() < 1.2 && local.z > -2.45 && local.z < -0.2 && local.y > -0.4 && local.y < 2.6
+        local.x.abs() < 1.2 && local.z > -2.45 && local.z < -0.2 && local.y > -0.4 && local.y < 3.2
     }
 
     pub fn in_bed_count(&self) -> usize { (0..self.cargo.len()).filter(|&i| self.cargo_in_bed(i)).count() }
@@ -376,6 +369,21 @@ impl World {
         self.set_message("Кран поднимает груз...");
     }
 
+    /// Верх стопки грузов, уже лежащих в кузове (кроме груза `except`), в локальных координатах кузова.
+    fn bed_stack_top(&self, except: usize) -> f32 {
+        let tp = self.body_pos(self.truck.body);
+        let tr = self.body_rot(self.truck.body);
+        let mut top = 0.0f32;
+        for (i, c) in self.cargo.iter().enumerate() {
+            if i == except { continue; }
+            let local = tr.inverse_transform_vector(&(self.body_pos(c.body) - tp));
+            if local.x.abs() < 1.05 && local.z > -2.3 && local.z < -0.3 && local.y > -0.4 {
+                top = top.max(local.y + c.dims.y * 0.5 + 0.05);
+            }
+        }
+        top
+    }
+
     fn move_hook(&mut self, target: Vector3<f32>, speed: f32, dt: f32) -> bool {
         let cur = self.body_pos(self.crane.hook);
         let delta = target - cur; let dist = delta.norm(); let step = speed * dt;
@@ -417,7 +425,10 @@ impl World {
             CraneState::LowerBed => {
                 let ci = match self.crane.cargo { Some(i) => i, None => { self.crane.state = CraneState::Idle; return; } };
                 let hy = self.cargo[ci].dims.y * 0.5;
-                let t = vector![self.crane.bed.x, self.crane.bed.y + hy * 2.0 + 0.9, self.crane.bed.z];
+                // кладём поверх уже стоящих в кузове ящиков, а не на фиксированную высоту
+                let top = self.bed_stack_top(ci);
+                let ty = self.body_pos(self.truck.body).y;
+                let t = vector![self.crane.bed.x, ty + top + hy + 0.45, self.crane.bed.z];
                 if self.move_hook(t, 0.9, dt) { self.crane.state = CraneState::Release; self.crane.timer = 0.4; }
             }
             CraneState::Release => { self.crane.timer -= dt; if self.crane.timer <= 0.0 { self.crane.slings.clear(); self.crane.state = CraneState::Return; } }

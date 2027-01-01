@@ -14,6 +14,7 @@ public class GameSurface extends GLSurfaceView {
     public volatile boolean locked, firstPerson;
     final Bike bikeSim = new Bike();
     volatile float camYaw, camPitch = 0.28f, camDist = 9f;
+    volatile float fpPitch = 0.10f;
     volatile long camTouch;
     public volatile float axis;
     public volatile float slotMoney = -1f;

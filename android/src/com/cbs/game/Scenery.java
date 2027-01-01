@@ -174,11 +174,15 @@ final class Scenery {
                 return true;
             }
             if (e.getActionMasked() == MotionEvent.ACTION_DOWN) {
-                if (now - lastTap < 300) { surface.camYaw = 0f; surface.camPitch = 0.28f; }
+                if (now - lastTap < 300) { surface.camYaw = 0f; surface.camPitch = 0.28f; surface.fpPitch = 0.10f; }
                 lastTap = now;
             } else if (e.getActionMasked() == MotionEvent.ACTION_MOVE && pinch == 0f) {
                 surface.camYaw -= (e.getX() - lastX) / getWidth() * 5f;
-                surface.camPitch = Math.max(0.04f, Math.min(1.25f, surface.camPitch + (e.getY() - lastY) / getHeight() * 2.5f));
+                if (surface.firstPerson) {
+                    surface.fpPitch = Math.max(-1.15f, Math.min(1.15f, surface.fpPitch + (e.getY() - lastY) / getHeight() * 2.5f));
+                } else {
+                    surface.camPitch = Math.max(0.04f, Math.min(1.25f, surface.camPitch + (e.getY() - lastY) / getHeight() * 2.5f));
+                }
             }
             if (e.getActionMasked() == MotionEvent.ACTION_UP || e.getActionMasked() == MotionEvent.ACTION_CANCEL) pinch = 0f;
             lastX = e.getX();

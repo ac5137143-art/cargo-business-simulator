@@ -129,3 +129,53 @@ fn new_job_moves_destination_and_resets_timer() {
     assert!(!w.job_done());
     assert!(w.job_elapsed() < 0.01, "timer reset on new job");
 }
+
+#[test]
+fn terrain_relief_is_sane() {
+    use cbs::terrain::raw_height;
+    // стартовая площадка ровная и на нулевой высоте
+    assert!(raw_height(0.0, 0.0, 0).abs() < 0.5, "base height = {}", raw_height(0.0, 0.0, 0));
+    let (mut lo, mut hi, mut water, mut n) = (f32::MAX, f32::MIN, 0, 0);
+    let mut steep = 0;
+    let size = 1000.0f32;
+    let steps = 40;
+    let d = size / steps as f32;
+    for i in 0..steps {
+        for j in 0..steps {
+            let x = -size * 0.5 + i as f32 * d;
+            let z = -size * 0.5 + j as f32 * d;
+            let h = raw_height(x, z, 0);
+            lo = lo.min(h);
+            hi = hi.max(h);
+            n += 1;
+            if h < -1.1 { water += 1; }
+            let hx = raw_height(x + d, z, 0);
+            let hz = raw_height(x, z + d, 0);
+            if (hx - h).abs() / d > 1.0 || (hz - h).abs() / d > 1.0 { steep += 1; }
+        }
+    }
+    let water_frac = water as f32 / n as f32;
+    let steep_frac = steep as f32 / n as f32;
+    assert!(water_frac < 0.05, "too much water in the starting tile: {:.0}%", water_frac * 100.0);
+    assert!(steep_frac < 0.05, "too many steep cells: {:.1}%", steep_frac * 100.0);
+    assert!(hi - lo > 4.0, "relief is flat: {}..{}", lo, hi);
+    assert!(hi < 40.0, "mountains inside the starting tile: {}", hi);
+}
+
+#[test]
+fn truck_turns_at_speed() {
+    let mut w = World::new();
+    run(&mut w, 2.0, Input::default());
+    run(&mut w, 4.0, Input { throttle: 1.0, ..Default::default() });
+    let v0 = w.truck_speed();
+    assert!(v0 > 15.0, "speed after 4 s = {}", v0);
+    let mut pose = [0.0f32; 12];
+    w.truck_pose(&mut pose);
+    let yaw0 = pose[3].atan2(pose[5]);
+    run(&mut w, 2.0, Input { throttle: 1.0, steer: 1.0, ..Default::default() });
+    w.truck_pose(&mut pose);
+    let yaw1 = pose[3].atan2(pose[5]);
+    let dyaw = (yaw1 - yaw0).abs();
+    assert!(dyaw > 0.25, "truck does not turn: dyaw = {:.2} rad", dyaw);
+    assert!(w.truck_speed() > 15.0, "truck stops in a turn: {} m/s", w.truck_speed());
+}

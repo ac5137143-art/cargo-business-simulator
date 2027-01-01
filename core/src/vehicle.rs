@@ -68,7 +68,7 @@ impl Truck {
         let body = bodies.insert(
             RigidBodyBuilder::dynamic()
                 .translation(pos)
-                .can_sleep(false).angular_damping(0.8)
+                .can_sleep(false).angular_damping(0.15)
                 .build(),
         );
 

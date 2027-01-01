@@ -18,7 +18,6 @@ mod stream {
         let (Ok(mut g), Ok(mut base)) = (WORLD.lock(), BASE.lock()) else { return };
         let Some(w) = g.as_mut() else { return };
         if base.0 != w.region { *base = (w.region, w.ev.clone()); }
-        steady(w);
         let half = crate::terrain::TERRAIN_SIZE * 0.5;
         let next = READY.lock().ok().and_then(|mut r| r.take());
         if let Some((ox, oz, h, shape)) = next { apply(w, &base.1, ox, oz, h, shape); }
@@ -35,18 +34,6 @@ mod stream {
             });
         }
         let _ = env.set_float_array_region(&out, 0, &[w.terrain.ox, w.terrain.oz]);
-    }
-
-    // no launching off bumps, no flipping, a little downforce
-    fn steady(w: &mut World) {
-        let ground = &w.terrain;
-        let Some(b) = w.bodies.get_mut(w.truck.body) else { return };
-        let p = b.translation().clone();
-        if p.y - ground.height_at(p.x, p.z) > 2.2 { return; }
-        let (v, a, m) = (b.linvel().clone(), b.angvel().clone(), b.mass());
-        b.apply_impulse(vector![0.0, -v.x.hypot(v.z) * m * 0.2 / 60.0, 0.0], true);
-        if v.y > 1.0 { b.set_linvel(vector![v.x, 1.0, v.z], true); }
-        b.set_angvel(vector![a.x * 0.88, a.y, a.z * 0.88], true);
     }
 
     fn apply(w: &mut World, base: &[[f32; 3]], ox: f32, oz: f32, heights: Vec<f32>, shape: SharedShape) {

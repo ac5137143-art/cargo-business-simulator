@@ -41,17 +41,29 @@ fn all_edges() -> [usize; 17] {
 
 fn gen_height(x: f32, z: f32, d: f32) -> f32 {
     let n = |s: f32, o: f32| fbm(x / s + o, z / s + o * 1.7);
-    let range = smoothstep(0.49, 0.66, n(1500.0, 21.0)) * smoothstep(300.0, 900.0, x.hypot(z));
-    let ridge = 1.0 - (2.0 * n(380.0, 5.0) - 1.0).abs();
-    let mut h = (n(240.0, 3.0) - 0.42) * 17.0 + (n(45.0, 8.0) - 0.5) * 1.6 + range * ridge * ridge * (150.0 + 110.0 * n(140.0, 2.0));
-    let lake = smoothstep(0.39, 0.31, n(600.0, 40.0)) * smoothstep(350.0, 650.0, x.hypot(z));
-    h = (h * (1.0 - lake) - 3.0 * lake).max(-3.0);
-    let river = smoothstep(0.030, 0.010, (n(900.0, 61.0) - 0.5).abs()) * smoothstep(220.0, 420.0, x.hypot(z));
-    h = h * (1.0 - river) - 3.0 * river;
+    let r = x.hypot(z);
     let town = NODES.iter().map(|p| (x - p.0).hypot(z - p.1)).fold(1.0e9, f32::min);
-    let road_h = (n(520.0, 13.0) - 0.45).max(0.0) * 22.0 * smoothstep(80.0, 450.0, town);
-    let k = smoothstep(6.0, 34.0 + range * 40.0, d);
-    (road_h * (1.0 - k) + h * k) * smoothstep(30.0, 90.0, town)
+    // горные хребты только вдали от стартовой площадки
+    let far = smoothstep(300.0, 1200.0, r);
+    let mask = smoothstep(0.48, 0.64, n(1500.0, 21.0)) * far;
+    let ridge = 1.0 - (2.0 * n(460.0, 5.0) - 1.0).abs();
+    // база: холмы 0..30 м
+    let mut h = 9.0 + (n(820.0, 3.0) - 0.45) * 20.0
+        + (n(230.0, 11.0) - 0.5) * 7.5
+        + (n(58.0, 8.0) - 0.5) * 1.5;
+    h += mask * ridge.powf(1.8) * (70.0 + 60.0 * n(170.0, 2.0));
+    // озёра: только вдали
+    let lake = smoothstep(0.40, 0.36, n(700.0, 40.0)) * smoothstep(560.0, 900.0, r);
+    h = h * (1.0 - lake) - 5.0 * lake;
+    // реки: узкие и далеко от базы
+    let river = smoothstep(0.0045, 0.0015, (n(1150.0, 61.0) - 0.5).abs()) * smoothstep(460.0, 780.0, r);
+    h = h * (1.0 - river) - 4.0 * river;
+    // площадки/дороги — плавные и пологие
+    let road_h = 6.0 + (n(560.0, 13.0) - 0.45) * 10.0;
+    let k = smoothstep(7.0, 44.0, d);
+    let base = road_h * (1.0 - k) + h * k;
+    // вокруг узлов (точек заказа) — ровные площадки на нулевой высоте
+    base * smoothstep(40.0, 140.0, town)
 }
 
 fn biome_noise(x: f32, z: f32) -> (f32, f32) {
@@ -69,7 +81,7 @@ pub fn map_height(x: f32, z: f32) -> Option<f32> {
 pub fn map_forest(x: f32, z: f32) -> Option<f32> {
     let d = net(&all_edges(), x, z).0;
     let (t, u) = biome_noise(x, z);
-    Some(if d < 11.0 || gen_height(x, z, d) < 0.0 { 0.0 } else if t > 0.6 { 0.05 } else if u < 0.42 { 0.08 } else { 0.7 })
+    Some(if d < 11.0 || gen_height(x, z, d) < -0.9 { 0.0 } else if t > 0.6 { 0.05 } else if u < 0.42 { 0.08 } else { 0.7 })
 }
 
 #[no_mangle]
