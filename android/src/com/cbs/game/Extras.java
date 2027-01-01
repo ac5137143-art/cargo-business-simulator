@@ -14,7 +14,7 @@ import android.widget.TextView;
 final class Extras {
     static final String[] NAMES = {"Деревня", "Восточный порт", "Южный склад", "Западная ферма", "Фабрика", "Лесопилка",
             "Аэродром", "Карьер", "Северный рынок", "Старый хутор", "Дальний терминал", "Полярная база"};
-    private static final float[][] PLACES = {{0, 90}, {1600, 0}, {0, -2400}, {-3200, 0}, {2400, 1600}, {-1600, -2400},
+    static final float[][] PLACES = {{0, 90}, {1600, 0}, {0, -2400}, {-3200, 0}, {2400, 1600}, {-1600, -2400},
             {4000, -800}, {-2400, 3200}, {800, 4800}, {-4800, -1600}, {6400, 2400}, {0, 8000}};
 
     static void attach(Activity a, FrameLayout root, ViewGroup column, final GameSurface surface) {
@@ -26,7 +26,7 @@ final class Extras {
                 if (t.equals("ЛЕБЁДКА") || t.equals("СВОБОД.КАМ.")) v.setVisibility(View.GONE);
             }
         }
-        root.addView(new Cabin(a, surface), 1, new FrameLayout.LayoutParams(-1, -1));
+        
 
         FrameLayout.LayoutParams pad = new FrameLayout.LayoutParams((int) (170 * d), (int) (84 * d), Gravity.BOTTOM | Gravity.LEFT);
         pad.leftMargin = (int) (36 * d);
@@ -96,19 +96,12 @@ final class Extras {
             Native.truckPose(pose);
             Native.hud(hud);
             px = pose[0]; pz = pose[2]; fx = pose[3]; fz = pose[5];
+            Bike bk = surface.bikeSim; if (bk.riding) { px = bk.x; pz = bk.z; fx = (float) Math.sin(bk.heading); fz = (float) Math.cos(bk.heading); }
             scale = getWidth() / 1100f;
             c.drawColor(px > 1500 ? 0xDD9A8048 : px < -1500 ? 0xDD8A5220 : pz < -1500 ? 0xDDAAB4C0 : 0xDD2F5522);
             p.setStrokeWidth(getWidth() / 28f);
             p.setColor(0xFF24262B);
-            float gx = Math.round(px / 800f) * 800f, gz = Math.round(pz / 800f) * 800f;
-            for (int k = -1; k <= 1; k++) {
-                road(c, gx + k * 800, pz - 900, gx + k * 800, pz + 900);
-                road(c, px - 900, gz + k * 800, px + 900, gz + k * 800);
-            }
-            road(c, -70, -60, 70, -60);
-            road(c, 70, -60, 70, 90);
-            road(c, 70, 90, -70, 90);
-            road(c, -70, 90, -70, -60);
+            float[] lines = new float[17 * 40 * 2]; Native.netLines(lines); for (int e = 0; e < 17; e++) for (int n = 0; n < 39; n++) { int o = (e * 40 + n) * 2; road(c, lines[o], lines[o + 1], lines[o + 2], lines[o + 3]); }
             float[] q = PLACES[(int) hud[12]];
             float dx = sx(q[0], q[1]) - getWidth() / 2f, dy = sy(q[0], q[1]) - getHeight() / 2f;
             float k = Math.min(1f, getWidth() * 0.42f / Math.max(1f, (float) Math.hypot(dx, dy)));

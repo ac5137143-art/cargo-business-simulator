@@ -34,7 +34,7 @@ pub extern "system" fn Java_com_cbs_game_Native_action(_env: JNIEnv, _class: JCl
 pub extern "system" fn Java_com_cbs_game_Native_fillObjects(mut env: JNIEnv, _class: JClass, out: JFloatArray) -> jint {
     let mut buf = vec![0.0f32; 512 * 14];
     let n = match WORLD.lock() {
-        Ok(g) => match g.as_ref() { Some(w) => w.fill_objects(&mut buf), None => 0 },
+        Ok(g) => match g.as_ref() { Some(w) => { let n = w.fill_objects(&mut buf); fork::draw(&mut buf, n) }, None => 0 },
         Err(_) => 0,
     };
     if n > 0 { let _ = env.set_float_array_region(&out, 0, &buf[..n * 14]); }
@@ -86,10 +86,10 @@ pub extern "system" fn Java_com_cbs_game_Native_mudInfo(mut env: JNIEnv, _class:
 
 #[no_mangle]
 pub extern "system" fn Java_com_cbs_game_Native_vegInfo(mut env: JNIEnv, _class: JClass, out: JFloatArray) {
-    let mut buf = [0.0f32; 1 + 200 * 3];
+    let mut buf = [0.0f32; 1 + 600 * 3];
     if let Ok(g) = WORLD.lock() {
         if let Some(w) = g.as_ref() {
-            let n = w.ev.len().min(200);
+            let n = w.ev.len().min(600);
             buf[0] = n as f32;
             for (i, t) in w.ev.iter().take(n).enumerate() {
                 buf[1 + i * 3] = t[0]; buf[2 + i * 3] = t[1]; buf[3 + i * 3] = t[2];
@@ -112,3 +112,17 @@ pub extern "system" fn Java_com_cbs_game_Native_message(mut env: JNIEnv, _class:
 pub extern "system" fn Java_com_cbs_game_Native_setMoney(_env: JNIEnv, _class: JClass, m: jfloat) {
     if let Ok(mut g) = WORLD.lock() { if let Some(w) = g.as_mut() { w.set_money(m); } }
 }
+
+include!("stream.rs");
+
+#[no_mangle]
+pub extern "system" fn Java_com_cbs_game_Native_setMapHeights(mut env: JNIEnv, _class: JClass, arr: JFloatArray) {
+    let mut buf = vec![0.0f32; crate::terrain::TERRAIN_RES * crate::terrain::TERRAIN_RES];
+    if env.get_float_array_region(&arr, 0, &mut buf).is_ok() {
+        if let Ok(mut g) = WORLD.lock() {
+            if let Some(w) = g.as_mut() { w.set_map_heights(buf); }
+        }
+    }
+}
+
+include!("forklift.rs");

@@ -41,11 +41,13 @@ fn all_edges() -> [usize; 17] {
 
 fn gen_height(x: f32, z: f32, d: f32) -> f32 {
     let n = |s: f32, o: f32| fbm(x / s + o, z / s + o * 1.7);
-    let range = smoothstep(0.54, 0.72, n(1600.0, 21.0)) * smoothstep(300.0, 900.0, x.hypot(z));
+    let range = smoothstep(0.49, 0.66, n(1500.0, 21.0)) * smoothstep(300.0, 900.0, x.hypot(z));
     let ridge = 1.0 - (2.0 * n(380.0, 5.0) - 1.0).abs();
-    let mut h = (n(240.0, 3.0) - 0.42) * 17.0 + (n(45.0, 8.0) - 0.5) * 1.6 + range * ridge * ridge * ridge * 120.0;
+    let mut h = (n(240.0, 3.0) - 0.42) * 17.0 + (n(45.0, 8.0) - 0.5) * 1.6 + range * ridge * ridge * (150.0 + 110.0 * n(140.0, 2.0));
     let lake = smoothstep(0.39, 0.31, n(600.0, 40.0)) * smoothstep(350.0, 650.0, x.hypot(z));
     h = (h * (1.0 - lake) - 3.0 * lake).max(-3.0);
+    let river = smoothstep(0.030, 0.010, (n(900.0, 61.0) - 0.5).abs()) * smoothstep(220.0, 420.0, x.hypot(z));
+    h = h * (1.0 - river) - 3.0 * river;
     let town = NODES.iter().map(|p| (x - p.0).hypot(z - p.1)).fold(1.0e9, f32::min);
     let road_h = (n(520.0, 13.0) - 0.45).max(0.0) * 22.0 * smoothstep(80.0, 450.0, town);
     let k = smoothstep(6.0, 34.0 + range * 40.0, d);

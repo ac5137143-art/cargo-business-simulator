@@ -19,7 +19,6 @@ mod stream {
         let Some(w) = g.as_mut() else { return };
         if base.0 != w.region { *base = (w.region, w.ev.clone()); }
         steady(w);
-        deliver(w);
         let half = crate::terrain::TERRAIN_SIZE * 0.5;
         let next = READY.lock().ok().and_then(|mut r| r.take());
         if let Some((ox, oz, h, shape)) = next { apply(w, &base.1, ox, oz, h, shape); }
@@ -48,29 +47,6 @@ mod stream {
         b.apply_impulse(vector![0.0, -v.x.hypot(v.z) * m * 0.2 / 60.0, 0.0], true);
         if v.y > 1.0 { b.set_linvel(vector![v.x, 1.0, v.z], true); }
         b.set_angvel(vector![a.x * 0.88, a.y, a.z * 0.88], true);
-    }
-
-    // any box still on the truck counts; pay follows distance, boxes and damage
-    fn deliver(w: &mut World) {
-        if w.job_done { return; }
-        let t = w.bodies[w.truck.body].translation().clone();
-        let (dx, dz) = crate::world::dest();
-        if (t.x - dx).hypot(t.z - dz) > 18.0 { return; }
-        let loaded: Vec<usize> = (0..w.cargo.len()).filter(|&i| (w.bodies[w.cargo[i].body].translation() - t).norm() < 3.5).collect();
-        if loaded.is_empty() { return; }
-        let damage = loaded.iter().map(|&i| w.cargo[i].damage).sum::<f32>() / loaded.len() as f32;
-        let fast = crate::world::JOB_MS.swap(0, SeqCst) as f32 / 1000.0 <= crate::world::time_limit();
-        let pay = (150.0 + dx.hypot(dz) * 0.4) * (loaded.len() as f32 / 3.0).min(1.0) * (1.2 - damage) * if fast { 1.3 } else { 1.0 };
-        w.money += pay;
-        w.last_payout = pay;
-        w.job_done = true;
-        w.straps.clear();
-        for i in loaded {
-            if let Some(b) = w.bodies.get_mut(w.cargo[i].body) {
-                b.set_translation(vector![0.0, -500.0, 0.0], false);
-                b.set_enabled(false);
-            }
-        }
     }
 
     fn apply(w: &mut World, base: &[[f32; 3]], ox: f32, oz: f32, heights: Vec<f32>, shape: SharedShape) {

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Сборка APK Cargo Business Simulator без Android Studio: aapt2 + javac + d8 + zipalign + apksigner.
+# Все ассеты (.cbt-модели, атлас деревьев) генерируются процедурно скриптом scripts/build_assets.py.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,6 +16,7 @@ OUT="$ROOT/build"
 SO64="${SO64_PATH:-$ROOT/core/target/aarch64-linux-android/release/libcbs.so}"
 SO32="${SO32_PATH:-$ROOT/core/target/armv7-linux-androideabi/release/libcbs.so}"
 APK_NAME="cargo-business-simulator.apk"
+VERSION_NAME="${VERSION_NAME:-0.5.0}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/stage/lib/arm64-v8a" "$OUT/stage/lib/armeabi-v7a" "$OUT/stage/assets"
@@ -37,27 +40,17 @@ if [ "$HAVE_SO" -eq 0 ]; then
   exit 1
 fi
 
-if ls "$ROOT"/android/assets/truck_body.part*.b64 >/dev/null 2>&1; then
-  cat "$ROOT"/android/assets/truck_body.part*.b64 | base64 -d | gzip -d > "$OUT/stage/assets/truck_body.cbt"
-fi
-if [ -f "$ROOT/android/assets/truck_wheel.cbt.gz.b64" ]; then
-  base64 -d "$ROOT/android/assets/truck_wheel.cbt.gz.b64" | gzip -d > "$OUT/stage/assets/truck_wheel.cbt"
-fi
-if [ -f "$ROOT/android/assets/tree_atlas.png.b64" ]; then
-  base64 -d "$ROOT/android/assets/tree_atlas.png.b64" | gzip -d > "$OUT/stage/assets/tree_atlas.png"
-fi
-if [ -f "$ROOT/android/assets/tree.cbt.gz.b64" ]; then
-  sed 's/MXsus80PMit/MXseus80PMit/' "$ROOT/android/assets/tree.cbt.gz.b64" | base64 -d | gzip -d > "$OUT/stage/assets/tree.cbt"
-fi
+# процедурные модели: машина, колёса, грузы, спортбайк, дерево и палитра-атлас
+python3 scripts/build_assets.py "$OUT/stage/assets"
 ls -l "$OUT/stage/assets/"
 
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$JAR" \
   --manifest "$ROOT/android/AndroidManifest.xml" \
   --min-sdk-version 26 --target-sdk-version 34 \
-  --version-code 1 --version-name 0.4.0
+  --version-code 2 --version-name "$VERSION_NAME"
 
 find "$ROOT/android/src" -name '*.java' > "$OUT/sources.list"
-javac -encoding UTF-8 -source 8 -target 8 -classpath "$JAR" -d "$OUT/classes" @"$OUT/sources.list"
+javac -encoding UTF-8 -nowarn -source 8 -target 8 -classpath "$JAR" -d "$OUT/classes" @"$OUT/sources.list"
 
 find "$OUT/classes" -name '*.class' > "$OUT/classes.list"
 "$BT/d8" --release --min-api 26 --lib "$JAR" --output "$OUT/dex" $(cat "$OUT/classes.list")

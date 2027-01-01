@@ -22,14 +22,14 @@ impl Default for TruckSpec {
         Self {
             wheel_radius: 0.36,
             wheel_width: 0.28,
-            suspend_rest: 0.6,
-            suspend_k: 24000.0,
-            suspend_c: 2800.0,
-            engine_force: 9500.0,
+            suspend_rest: 0.57,
+            suspend_k: 38000.0,
+            suspend_c: 5200.0,
+            engine_force: 10500.0,
             brake_force: 7200.0,
             max_steer: 0.5,
-            steer_rate: 2.1,
-            max_speed: 26.0,
+            steer_rate: 1.6,
+            max_speed: 42.0,
             grip: 0.95,
             wheel_attach: [
                 vector![-0.82, 0.0, 1.45],
@@ -68,7 +68,7 @@ impl Truck {
         let body = bodies.insert(
             RigidBodyBuilder::dynamic()
                 .translation(pos)
-                .can_sleep(false)
+                .can_sleep(false).angular_damping(0.8)
                 .build(),
         );
 
@@ -134,7 +134,7 @@ impl Truck {
         let fwd_body = rot * Vector3::z();
         let speed = linvel.dot(&fwd_body);
 
-        let max_steer = self.spec.max_steer / (1.0 + speed.abs() * 0.03);
+        let max_steer = self.spec.max_steer / (1.0 + speed * speed * 0.006);
         let target_steer = input.steer.clamp(-1.0, 1.0) * max_steer;
         let max_delta = self.spec.steer_rate * dt;
         self.steer += (target_steer - self.steer).clamp(-max_delta, max_delta);
@@ -175,7 +175,7 @@ impl Truck {
                         for m in mud {
                             let dx = contact_point.x - m[0];
                             let dz = contact_point.z - m[1];
-                            if dx * dx + dz * dz < m[2] * m[2] { mudf = 0.45; break; }
+                            if dx * dx + dz * dz < m[2] * m[2] && crate::terrain::road_dist(contact_point.x, contact_point.z) > 4.2 { mudf = 0.45; break; }
                         }
                         let rel = contact_point - trans;
                         let v = linvel + angvel.cross(&rel);
@@ -194,9 +194,9 @@ impl Truck {
 
                         let thr = input.throttle.clamp(-1.0, 1.0);
                         let max_sp = if thr < 0.0 { 7.0 } else { self.spec.max_speed };
-                        let taper = (1.0 - (v_f.abs() / max_sp)).clamp(0.0, 1.0);
+                        let taper = (1.0 - (v_f.abs() / max_sp).powi(3)).clamp(0.0, 1.0);
                         let drive = thr * self.spec.engine_force * (0.55 + 0.45 * mudf) * taper;
-                        let mut long_f = if !front { drive * 0.5 } else { drive * 0.2 };
+                        let mut long_f = if !front { drive * 0.34 } else { drive * 0.2 };
 
                         let mut brake = input.brake.clamp(0.0, 1.0);
                         if i >= 2 {
@@ -210,14 +210,15 @@ impl Truck {
                         if mudf < 0.9 {
                             roll += (1500.0 / (0.6 + v_f.abs())).min(2600.0);
                         }
-                        long_f -= v_f.signum() * roll;
+                        long_f -= v_f.clamp(-1.0, 1.0) * roll;
+                        if thr == 0.0 && v_f.abs() < 1.5 { long_f -= v_f * 2500.0; }
 
                         let long_f = long_f.clamp(-mu_load, mu_load);
                         let grip_lat = if i >= 2 && input.handbrake > 0.5 { mudf * 0.35 } else { mudf };
-                        let lat_f = (-v_l * 3800.0).clamp(-grip_lat * spring, grip_lat * spring);
+                        let lat_f = (-v_l * 6000.0).clamp(-grip_lat * spring * 1.15, grip_lat * spring * 1.15);
 
                         impulses.push((
-                            Point3::new(contact_point.x, contact_point.y, contact_point.z),
+                            Point3::from(contact_point + up * 0.55),
                             wheel_fwd * (long_f * dt) + wheel_right * (lat_f * dt),
                         ));
                     }
@@ -236,7 +237,7 @@ impl Truck {
                 rb.apply_impulse_at_point(imp, p, true);
             }
             let v = *rb.linvel();
-            let drag = -v * (0.02 * v.norm()) * mass * dt;
+            let drag = -v * (0.0004 * v.norm()) * mass * dt;
             rb.apply_impulse(drag, true);
         }
     }

@@ -3,7 +3,7 @@ use rapier3d::prelude::*;
 
 use crate::straps::Link;
 use crate::terrain::pad_height;
-use crate::world::{World, DELIVERY_X, DELIVERY_Z};
+use crate::world::World;
 
 fn quat_from_y(dir: Vector3<f32>) -> UnitQuaternion<f32> {
     let len = dir.norm();
@@ -38,8 +38,7 @@ impl World {
 
             // Асфальт двора, дороги и площадки
             push(vector![0.0, 0.02, -3.0], ident, vector![22.0, 0.04, 15.0], [0.2, 0.21, 0.23], 0.0);
-            push(vector![0.0, ph + 0.03, 42.0], ident, vector![7.5, 0.05, 78.0], [0.19, 0.2, 0.22], 0.0);
-            push(vector![DELIVERY_X, ph + 0.04, DELIVERY_Z], ident, vector![14.0, 0.06, 14.0], [0.22, 0.23, 0.25], 0.0);
+            push(vector![self.dest().0, ph + 0.04, self.dest().1], ident, vector![14.0, 0.06, 14.0], [0.22, 0.23, 0.25], 0.0);
 
             for c in self.cargo.iter() {
                 let p = self.body_pos(c.body);
@@ -84,7 +83,8 @@ impl World {
 
             // Зона доставки
             let zone_col = if self.job_done { [0.95, 0.8, 0.2] } else { [0.2, 0.8, 0.3] };
-            push(vector![DELIVERY_X, ph + 0.12, DELIVERY_Z], ident, vector![12.0, 0.06, 12.0], zone_col, 0.0);
+            push(vector![self.dest().0, ph + 0.12, self.dest().1], ident, vector![12.0, 0.06, 12.0], zone_col, 0.0);
+            push(vector![self.dest().0 + 7.5, self.terrain.height_at(self.dest().0, self.dest().1) + 6.0, self.dest().1], ident, vector![0.6, 12.0, 0.6], [0.2, 0.95, 0.35], 0.0);
         }
         n
     }
@@ -106,6 +106,17 @@ impl World {
         out[8] = self.in_bed_count() as f32;
         out[9] = self.last_payout;
         out[10] = self.message_timer;
+        if out.len() >= 16 {
+            let (x, z) = self.dest();
+            let p = self.body_pos(self.truck.body);
+            let f = self.body_rot(self.truck.body) * vector![0.0, 0.0, 1.0];
+            let (tx, tz) = (x - p.x, z - p.z);
+            let angle = (f.z * tx - f.x * tz).atan2(f.x * tx + f.z * tz);
+            out[12] = self.dest_index() as f32;
+            out[13] = (self.time_limit() - self.job_ms).max(0.0);
+            out[14] = tx.hypot(tz);
+            out[15] = (angle / std::f32::consts::FRAC_PI_4).round().rem_euclid(8.0);
+        }
         out[11] = self.truck.steer;
     }
 

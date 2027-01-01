@@ -1,8 +1,8 @@
 use rapier3d::na::Point3;
 use rapier3d::prelude::*;
 
-pub const TERRAIN_SIZE: f32 = 240.0;
-pub const TERRAIN_RES: usize = 121;
+pub const TERRAIN_SIZE: f32 = 1000.0;
+pub const TERRAIN_RES: usize = 251;
 
 fn smoothstep(e0: f32, e1: f32, x: f32) -> f32 {
     let t = ((x - e0) / (e1 - e0)).clamp(0.0, 1.0);
@@ -46,46 +46,28 @@ pub fn pad_height() -> f32 {
     0.0
 }
 
-fn raw_height(x: f32, z: f32, region: u8) -> f32 {
-    let yard_d = (x * x + z * z).sqrt();
-    let outside = smoothstep(24.0, 50.0, yard_d);
+pub fn road_dist(x: f32, z: f32) -> f32 {
+    let mut d = ring_sd(x, z).abs();
+    d = d.min((x - (x / 800.0).round() * 800.0).abs()).min((z - (z / 800.0).round() * 800.0).abs());
+    if z.abs() < 480.0 { d = d.min(x.abs()); }
+    if x.abs() < 480.0 { d = d.min(z.abs()); }
+    d
+}
 
-    let (a1, a2, peak) = match region {
-        1 => (3.0, 0.8, 7.0),
-        2 => (13.0, 4.0, 30.0),
-        _ => (7.0, 2.0, 22.0),
-    };
-    let big = (fbm(x * 0.016 + 11.3, z * 0.016 + 4.7) - 0.5) * a1;
-    let med = (fbm(x * 0.06 + 2.1, z * 0.06 + 9.4) - 0.5) * a2;
-    let ridge = 1.0 - (2.0 * fbm(x * 0.028 + 5.0, z * 0.028 + 1.0) - 1.0).abs();
-    let mut hills = big + med + smoothstep(48.0, 112.0, yard_d) * ridge.powi(3) * peak;
+fn ring_sd(x: f32, z: f32) -> f32 {
+    let (qx, qz) = (x.abs() - 40.0, (z - 15.0).abs() - 45.0);
+    qx.max(0.0).hypot(qz.max(0.0)) + qx.max(qz).min(0.0) - 30.0
+}
 
-    if region == 1 {
-        hills += 1.3 * (x * 0.11 + z * 0.05 + 3.0 * vnoise(x * 0.03, z * 0.03)).sin().abs();
-    }
-    if region == 2 {
-        let t = hills / 4.0;
-        hills = (t.floor() + smoothstep(0.55, 1.0, t - t.floor())) * 4.0;
-    }
-
-    let river_x = 38.0 + 12.0 * (z * 0.045).sin();
-    hills -= 2.5 * (1.0 - smoothstep(3.0, 11.0, (x - river_x).abs()));
-
-    let mut h = outside * hills.max(-3.0);
-
-    let ph = pad_height();
-    let pd = (x * x + (z - 90.0) * (z - 90.0)).sqrt();
-    let pad_k = 1.0 - smoothstep(7.0, 18.0, pd);
-    h = h * (1.0 - pad_k) + ph * pad_k;
-
-    let corridor = (1.0 - smoothstep(7.0, 17.0, x.abs()))
-        * smoothstep(-16.0, 0.0, z)
-        * (1.0 - smoothstep(78.0, 92.0, z));
-    h = h * (1.0 - corridor) + ph * corridor;
-
-    let waves = 0.12 * (z * 0.28).sin() * smoothstep(20.0, 34.0, z) * corridor;
-    let bumps = 0.15 * (x * 0.8).sin() * (z * 0.7).cos() * outside * (1.0 - corridor);
-    h + waves + bumps
+pub fn raw_height(x: f32, z: f32, region: u8) -> f32 {
+    if let Some(h) = map_height(x, z) { return h; }
+    let (hill, peak) = match region { 1 => (1.5, 10.0), 2 => (4.5, 34.0), _ => (3.0, 26.0) };
+    let rolling = (fbm(x * 0.018 + 11.3, z * 0.018 + 4.7) - 0.45) * 2.0 * hill;
+    let mountains = smoothstep(7.0, 45.0, ring_sd(x, z)) * peak * (1.0 - 0.75 * smoothstep(1300.0, 1800.0, x)) * (0.3 + 0.9 * fbm(x * 0.024 + 5.0, z * 0.024 + 1.0));
+    let flat = smoothstep(7.0, 22.0, road_dist(x, z))
+        * smoothstep(18.0, 32.0, x.hypot(z))
+        * smoothstep(9.0, 20.0, x.hypot(z - 90.0));
+    (rolling + mountains).max(-2.0) * flat
 }
 
 pub struct Terrain {
@@ -173,3 +155,5 @@ impl Terrain {
         ]
     }
 }
+
+include!("world_map.rs");

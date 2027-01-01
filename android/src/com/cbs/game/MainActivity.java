@@ -3,6 +3,8 @@ package com.cbs.game;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.app.AlertDialog;
+import android.content.DialogInterface;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -64,6 +66,8 @@ public class MainActivity extends Activity {
         root.setFitsSystemWindows(true);
         surface = new GameSurface(this, money);
         surface.region = region;
+        surface.slot = prefs.getInt("slot", 0);
+        applyQuality(prefs.getInt("quality", 1));
         root.addView(surface, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -107,8 +111,39 @@ public class MainActivity extends Activity {
         actionButton(col, "ПОГРУЗИТЬ", 2);
         actionButton(col, "РЕМЕНЬ", 0);
         actionButton(col, "ЛЕБЁДКА", 5);
+        actionButton(col, "СВОБОД.КАМ.", -3);
         actionButton(col, "КАМЕРА", -1);
         actionButton(col, "МЕНЮ", -2);
+        actionButton(col, "ПОГРУЗЧИК", -4);
+        forkPanel = new LinearLayout(this);
+        holdButton(forkPanel, "ВИЛЫ ▲", 74, 52, 61, 12, COL_STEER, COL_STEER_P);
+        holdButton(forkPanel, "ВИЛЫ ▼", 74, 52, 62, 12, COL_STEER, COL_STEER_P);
+        holdButton(forkPanel, "ЗАХВАТ", 74, 52, 63, 12, COL_STEER, COL_STEER_P);
+        FrameLayout.LayoutParams flp = frameLp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT);
+        flp.leftMargin = dp(38);
+        flp.bottomMargin = dp(108);
+        root.addView(forkPanel, flp);
+        forkPanel.setVisibility(View.GONE);
+        LinearLayout topBar = new LinearLayout(this);
+        digPanel = new LinearLayout(this);
+        holdButton(topBar, "ЗЕМЛЯ", 66, 44, 67, 12, COL_STEER, COL_STEER_P);
+        holdButton(topBar, "ОПЦИИ", 66, 44, 68, 12, COL_STEER, COL_STEER_P);
+        holdButton(digPanel, "НАСЫПАТЬ", 66, 44, 64, 12, COL_STEER, COL_STEER_P);
+        holdButton(digPanel, "РЫТЬ", 66, 44, 65, 12, COL_STEER, COL_STEER_P);
+        holdButton(digPanel, "РОВНЯТЬ", 66, 44, 66, 12, COL_STEER, COL_STEER_P);
+        FrameLayout.LayoutParams tlp = frameLp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+        tlp.topMargin = dp(70);
+        tlp.rightMargin = dp(162);
+        root.addView(topBar, tlp);
+        FrameLayout.LayoutParams dlp = frameLp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.RIGHT);
+        dlp.topMargin = dp(122);
+        dlp.rightMargin = dp(150);
+        root.addView(digPanel, dlp);
+        digPanel.setVisibility(View.GONE);
+        actionButton(col, "МОТОЦИКЛ", -6);
+        Extras.attach(this, root, col, surface);
+        root.addView(new Scenery.Look(this, surface), 1, new FrameLayout.LayoutParams(-1, -1));
+        root.addView(new Bike.Speedo(this, surface), 1, new FrameLayout.LayoutParams(-1, -1));
 
         buildMenu();
         setContentView(root);
@@ -173,6 +208,72 @@ public class MainActivity extends Activity {
         parent.addView(b, lp);
     }
 
+    private LinearLayout forkPanel, digPanel;
+    private Career career;
+
+    private static String moneyKey(int s) { return "money" + (s == 0 ? "" : "" + s); }
+
+    private void applyQuality(final int q) {
+        surface.quality = q;
+        surface.postDelayed(new Runnable() {
+            @Override public void run() {
+                float k = 0.6f + 0.1334f * q;
+                if (surface.getWidth() > 0) surface.getHolder().setFixedSize(Math.round(surface.getWidth() * Math.min(1f, k)), Math.round(surface.getHeight() * Math.min(1f, k)));
+            }
+        }, 300);
+    }
+
+    private void mountBike() {
+        float[] p = new float[12];
+        Native.truckPose(p);
+        surface.bikeSim.mount(p);
+    }
+
+    private void bikeToggle() {
+        if (surface == null || !surface.renderer.ready) return;
+        if (surface.bikeSim.riding) { surface.bikeSim.riding = false; return; }
+        final String key = "bike" + prefs.getInt("slot", 0);
+        if (prefs.getBoolean(key, false)) { mountBike(); return; }
+        new AlertDialog.Builder(this).setTitle("Спортбайк, до 340 км/ч").setMessage("Купить за $" + Bike.PRICE + "?")
+                .setPositiveButton("Купить", new DialogInterface.OnClickListener() {
+                    @Override public void onClick(DialogInterface d, int which) {
+                        float[] h = new float[16];
+                        Native.hud(h);
+                        if (h[4] < Bike.PRICE) {
+                            android.widget.Toast.makeText(MainActivity.this, "Не хватает денег", android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        Native.setMoney(h[4] - Bike.PRICE);
+                        prefs.edit().putBoolean(key, true).apply();
+                        mountBike();
+                    }
+                }).setNegativeButton("Отмена", null).show();
+    }
+
+    private void showSlots() {
+        if (surface == null || !surface.renderer.ready) return;
+        float[] h = new float[16];
+        Native.hud(h);
+        final int cur = prefs.getInt("slot", 0);
+        prefs.edit().putFloat(moneyKey(cur), h[4]).apply();
+        String[] names = new String[9];
+        String[] levels = {"низкая", "средняя", "высокая", "ультра"};
+        for (int i = 5; i < 9; i++) names[i] = "Графика: " + levels[i - 5] + (surface.quality == i - 5 ? " (сейчас)" : "");
+        for (int i = 0; i < 5; i++) {
+            names[i] = "Слот " + (i + 1) + ": $" + (int) prefs.getFloat(moneyKey(i), 0f) + (i == cur ? " (сейчас)" : "");
+        }
+        new AlertDialog.Builder(this).setTitle("Слоты и графика").setItems(names, new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int i) {
+                if (i >= 5) { prefs.edit().putInt("quality", i - 5).apply(); applyQuality(i - 5); return; }
+                if (i == cur) return;
+                prefs.edit().putInt("slot", i).apply();
+                surface.slotMoney = prefs.getFloat(moneyKey(i), 0f);
+                surface.slot = i;
+                surface.renderer.requestReload();
+            }
+        }).show();
+    }
+
     private void setFlag(int flag, boolean on) {
         switch (flag) {
             case FLAG_GAS: surface.gas = on; break;
@@ -180,6 +281,14 @@ public class MainActivity extends Activity {
             case FLAG_LEFT: surface.left = on; break;
             case FLAG_RIGHT: surface.right = on; break;
             case FLAG_REVERSE: surface.reverse = on; break;
+            case 61: surface.up = on; break;
+            case 62: surface.down = on; break;
+            case 63: surface.grab = on; break;
+            case 64: surface.dig = on ? 1 : 0; break;
+            case 65: surface.dig = on ? 2 : 0; break;
+            case 66: surface.dig = on ? 3 : 0; break;
+            case 67: if (on) digPanel.setVisibility(digPanel.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE); break;
+            case 68: if (on) showSlots(); break;
             default: break;
         }
     }
@@ -188,12 +297,18 @@ public class MainActivity extends Activity {
         Button b = baseButton(label, 11);
         b.setBackground(stateBg(COL_ACTION, COL_ACTION_P, 0x55FFFFFF));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(30));
         lp.topMargin = dp(4);
         b.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                if (action == -1) { if (surface != null) surface.renderer.cycleCamera(); }
+                if (action == -6) { bikeToggle(); } else if (action == -4) { if (surface != null) { surface.fork = !surface.fork; forkPanel.setVisibility(surface.fork ? View.VISIBLE : View.GONE); } }
+                else if (action == -3) {
+                    if (surface != null) {
+                        surface.renderer.freeCam = !surface.renderer.freeCam;
+                        if (surface.renderer.freeCam) surface.clearInput();
+                    }
+                } else if (action == -1) { if (surface != null) surface.renderer.cycleCamera(); }
                 else if (action == -2) { toggleMenu(); }
                 else { Native.action(action); }
             }
@@ -295,10 +410,11 @@ public class MainActivity extends Activity {
             try {
                 if (surface != null && surface.renderer.ready) {
                     Native.hud(hud);
+            if (surface.renderer.ready) { if (career == null) career = new Career(MainActivity.this, prefs, surface); career.tick(hud); }
                     String msg = Native.message();
                     String status = hud[7] > 0.5f
                             ? String.format(Locale.US, "ЗАКАЗ ВЫПОЛНЕН +%.0f $", hud[9])
-                            : String.format(Locale.US, "кузов %d/3   ремни %d", (int) hud[8], (int) hud[2]);
+                            : String.format(Locale.US, "кузов %d/3  ремни %d  |  %s %s %d м  %d с", (int) hud[8], (int) hud[2], Extras.NAMES[(int) hud[12]], new String[] {"↑", "↖", "←", "↙", "↓", "↘", "→", "↗"}[(int) hud[15]], (int) hud[14], (int) hud[13]);
                     hudText.setText(String.format(Locale.US,
                             "%3.0f км/ч  [%s]  %s\nурон %.0f%%   $%.0f\n%s",
                             hud[0], REGION_NAMES[region], status, hud[3] * 100.0f, hud[4], msg));
@@ -347,7 +463,7 @@ public class MainActivity extends Activity {
         super.onPause();
         if (surface != null && surface.renderer.ready) {
             Native.hud(hud);
-            prefs.edit().putFloat("money", hud[4]).putInt("region", region).apply();
+            prefs.edit().putFloat(moneyKey(prefs.getInt("slot", 0)), hud[4]).putInt("region", region).apply();
         }
         if (surface != null) surface.onPause();
     }

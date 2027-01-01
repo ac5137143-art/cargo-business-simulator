@@ -24,8 +24,8 @@ mod fork {
         let dt = dt.min(0.05);
         f.yaw += steer * 1.6 * dt;
         let (s, c) = f.yaw.sin_cos();
-        f.x = (f.x + s * drive * 4.0 * dt).clamp(-112.0, 112.0);
-        f.z = (f.z + c * drive * 4.0 * dt).clamp(-112.0, 112.0);
+        f.x = (f.x + s * drive * 4.0 * dt).clamp(-480.0, 480.0);
+        f.z = (f.z + c * drive * 4.0 * dt).clamp(-480.0, 480.0);
         f.lift = (f.lift + lift * 1.1 * dt).clamp(0.05, 2.2);
         f.y = w.terrain.height_at(f.x, f.z);
         let rot = UnitQuaternion::from_axis_angle(&Vector3::y_axis(), f.yaw);

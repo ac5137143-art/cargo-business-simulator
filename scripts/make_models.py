@@ -193,14 +193,4 @@ def chunk(tag, x):
 head = struct.pack('>IIBBBBB', 16 * len(cols), 16, 8, 6, 0, 0, 0)
 (out / 'tree_atlas.png').write_bytes(b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', head) + chunk(b'IDAT', zlib.compress(row * 16)) + chunk(b'IEND', b''))
 
-# wheel track and glass model in the renderer (runs before javac)
-java = Path(__file__).resolve().parent.parent / 'android/src/com/cbs/game/SceneRenderer.java'
-s = java.read_text()
-for old, new in (
-        ('0.6192f', '0.82f'),
-        ('sofa, washer;', 'sofa, washer, pane;'),
-        ('"cargo_appliance.cbt");', '"cargo_appliance.cbt"); pane = loadCbt(am, "cargo_glass.cbt");'),
-        ('washer : null;', 'washer : Math.abs(cw - 1.2f) < 0.01f && Math.abs(ch - 0.25f) < 0.01f ? pane : null;')):
-    s = s.replace(old, new)
-java.write_text(s)
 print('models generated')

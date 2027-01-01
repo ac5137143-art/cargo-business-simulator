@@ -7,7 +7,7 @@ import android.view.View;
 
 /** Sport bike with arcade physics; the truck stays parked while you ride. */
 final class Bike {
-    static final int PRICE = 3000;
+    static final int PRICE = 50000;
     volatile boolean riding;
     volatile float x, y, z, heading, speed, lean, pitch, spin;
     private float turn, fall;
@@ -41,14 +41,15 @@ final class Bike {
 
         x = Math.max(-49000f, Math.min(49000f, x + (float) Math.sin(heading) * v * dt));
         z = Math.max(-49000f, Math.min(49000f, z + (float) Math.cos(heading) * v * dt));
-        fall -= 9.81f * dt;
-        float next = y + fall * dt;
-        if (next <= ground) {
-            fall = Math.max(0f, Math.min(8f, (ground - y) / dt));
-            next = ground;
-            pitch += ((float) Math.atan(ahead - ground) - pitch) * Math.min(1f, 10f * dt);
+        if (y - ground < 1.5f) {
+            y += (ground - y) * Math.min(1f, 22f * dt);
+            y = Math.max(y, ground - 0.12f);
+            fall = 0f;
+        } else {
+            fall -= 22f * dt;
+            y = Math.max(ground, y + fall * dt);
         }
-        y = next;
+        pitch += ((float) Math.atan(ahead - ground) - pitch) * Math.min(1f, 8f * dt);
         spin = (spin + v * dt / 0.325f) % 6.2832f;
     }
 
