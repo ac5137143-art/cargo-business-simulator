@@ -1,4 +1,4 @@
-# world streaming, far delivery points, real world map
+# world streaming, far delivery points, own world generation
 from pathlib import Path
 
 def sub(path, old, new):
@@ -11,6 +11,12 @@ j = Path('core/src/jni.rs')
 j.write_text(j.read_text() + '\ninclude!("stream.rs");\n')
 t = Path('core/src/terrain.rs')
 t.write_text(t.read_text() + '\ninclude!("world_map.rs");\n')
+
+# tall ridged mountains and winding rivers
+W = 'core/src/world_map.rs'
+sub(W, 'smoothstep(0.54, 0.72, n(1600.0, 21.0))', 'smoothstep(0.49, 0.66, n(1500.0, 21.0))')
+sub(W, 'range * ridge * ridge * ridge * 120.0', 'range * ridge * ridge * (150.0 + 110.0 * n(140.0, 2.0))')
+sub(W, 'h = (h * (1.0 - lake) - 3.0 * lake).max(-3.0);', 'h = (h * (1.0 - lake) - 3.0 * lake).max(-3.0);\n    let river = smoothstep(0.030, 0.010, (n(900.0, 61.0) - 0.5).abs()) * smoothstep(220.0, 420.0, x.hypot(z));\n    h = h * (1.0 - river) - 3.0 * river;')
 
 P8 = 'scripts/patch_android8.py'
 sub(P8, 'fn raw_height(x: f32', 'pub fn raw_height(x: f32')

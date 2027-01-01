@@ -20,3 +20,4 @@ import upgrade_bike
 upgrade_java.sub('SceneRenderer.java', 'Bike bike = surface.bikeSim;\n        if (bike.riding && camMode', 'bike = surface.bikeSim;\n        if (bike.riding && camMode')
 upgrade_java.sub('SceneRenderer.java', 'private MeshCol bikeBody, bikeWheel;', 'private MeshCol bikeBody, bikeWheel;\n    private Bike bike = new Bike();')
 import upgrade_play
+import upgrade_look
