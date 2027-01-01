@@ -19,7 +19,7 @@ jobs:
         continue-on-error: true
         run: |
           set -o pipefail
-          cargo test --manifest-path core/Cargo.toml 2>&1 | tee /tmp/core-test.log
+          cargo test --manifest-path core/Cargo.toml --features android 2>&1 | tee /tmp/core-test.log
       - name: Publish failure log
         if: steps.test.outcome == 'failure'
         run: |
@@ -40,13 +40,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Patch android sources
-        run: |
-          set -e
-          python3 scripts/patch_android.py
-          for p in 2 3 4 5 6 7 8 9 10 11; do
-            if [ -f "scripts/patch_android$p.py" ]; then python3 "scripts/patch_android$p.py"; fi
-          done
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi
