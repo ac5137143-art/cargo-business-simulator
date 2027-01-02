@@ -171,16 +171,44 @@ func _build_mesh() -> void:
 					st.add_vertex(v)
 	mesh_instance = MeshInstance3D.new()
 	mesh_instance.mesh = st.commit()
-	var mat := StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.95
-	mat.albedo_texture = _ground_texture()
-	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
-	mat.albedo_color = Color(1, 1, 1)
-	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	mesh_instance.material_override = mat
+	mesh_instance.material_override = _ground_material()
 	add_child(mesh_instance)
+
+
+## Загрузка текстуры земли: через импорт, а если проект ещё не импортирован — напрямую из файла.
+static func _load_ground_tex(name: String) -> Texture2D:
+	var p := "res://assets/textures/ground/" + name
+	if ResourceLoader.exists(p):
+		var t = load(p)
+		if t:
+			return t
+	var abs_path := ProjectSettings.globalize_path(p)
+	if FileAccess.file_exists(abs_path):
+		var img := Image.new()
+		if img.load(abs_path) == OK:
+			img.generate_mipmaps()
+			return ImageTexture.create_from_image(img)
+	return null
+
+## Материал террейна: PBR-текстуры (alb/nrm из старого world_pack) + сплаттинг по высоте/склону.
+static func _ground_material() -> ShaderMaterial:
+	var sm := ShaderMaterial.new()
+	if not ResourceLoader.exists("res://scripts/terrain.gdshader"):
+		return null
+	sm.shader = load("res://scripts/terrain.gdshader")
+	var tex := _load_ground_tex
+	sm.set_shader_parameter("alb_grass", tex.call("alb0.jpg"))
+	sm.set_shader_parameter("alb_dirt", tex.call("alb1.jpg"))
+	sm.set_shader_parameter("alb_sand", tex.call("alb2.jpg"))
+	sm.set_shader_parameter("alb_rock", tex.call("alb3.jpg"))
+	sm.set_shader_parameter("alb_snow", tex.call("alb4.jpg"))
+	sm.set_shader_parameter("nrm_grass", tex.call("nrm0.jpg"))
+	sm.set_shader_parameter("nrm_rock", tex.call("nrm3.jpg"))
+	sm.set_shader_parameter("nrm_sand", tex.call("nrm2.jpg"))
+	sm.set_shader_parameter("tile", 5.0)
+	sm.set_shader_parameter("snow_line", 76.0)
+	sm.set_shader_parameter("rock_slope", 0.32)
+	return sm
 
 ## Процедурная текстура земли (трава/почва), бесшовная, 512×512, контрастная.
 static func _ground_texture() -> ImageTexture:
