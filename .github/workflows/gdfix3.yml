@@ -1,0 +1,29 @@
+name: gdfix3
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  imp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch terrain textures + shader
+        run: |
+          set -e
+          for i in yuyuH 14AyT g4GV7 H4WM1 5r46m nLVJR; do echo -n "$i"; curl -sL "https://paste.rs/$i" -o "/tmp/$i.b64"; done
+          cat /tmp/yuyuH.b64 /tmp/14AyT.b64 /tmp/g4GV7.b64 /tmp/H4WM1.b64 /tmp/5r46m.b64 /tmp/nLVJR.b64 | base64 -d | gunzip > /tmp/gd.tar
+          echo "2bd425225608634f41061c4b772f2f0d877a4b9f6b6fa9f123e933c4ed606456  /tmp/gd.tar" | sha256sum -c -
+          tar xf /tmp/gd.tar -C godot
+          ls godot/assets/textures/ground | head
+      - name: Commit
+        run: |
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
+          git add -A godot
+          git commit -m "PBR-текстуры земли (world_pack) + сплатт-шейдер террейна" || echo nothing
+          git push origin HEAD:main
+          echo DONE
