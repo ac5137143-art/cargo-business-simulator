@@ -41,7 +41,11 @@ void fragment() {
 	float n2 = vnoise(wpos.xz * 0.11 + 7.0);
 	float n3 = vnoise(wpos.xz * 0.42 + 3.0);
 	float sand = (1.0 - smoothstep(0.6, 2.6, h)) * (0.55 + 0.45 * n2);
-	float snow = smoothstep(snow_line, snow_line + 14.0, h + 8.0 * n1);
+	// биомы по сторонам света: восток — сухой, запад — осенний, юг — холодный
+	float desert = smoothstep(1800.0, 3000.0, wpos.x);
+	float autumn = smoothstep(1800.0, 3000.0, -wpos.x);
+	float cold = smoothstep(1800.0, 3000.0, -wpos.z);
+	float snow = smoothstep(snow_line - cold * 30.0, snow_line + 14.0 - cold * 30.0, h + 8.0 * n1);
 	float rock = smoothstep(rock_slope, rock_slope + 0.18, slope + 0.10 * n2);
 	float dirt = smoothstep(0.52, 0.78, n1 * 0.65 + n2 * 0.35) * (1.0 - snow) * (1.0 - sand);
 
@@ -67,6 +71,11 @@ void fragment() {
 	// возмущение нормали в мировых осях (террейн почти горизонтальный)
 	vec3 wn = normalize(vec3(wnrm.x + nxy.x * 0.55, wnrm.y, wnrm.z - nxy.y * 0.55));
 	NORMAL = normalize((VIEW_MATRIX * vec4(wn, 0.0)).xyz);
+
+	// тонировка биомов
+	col = mix(col, col * vec3(1.30, 1.08, 0.70), desert);
+	col = mix(col, col * vec3(1.10, 0.82, 0.60), autumn);
+	col = mix(col, col * vec3(0.92, 1.00, 1.10), cold);
 
 	ALBEDO = col;
 	ROUGHNESS = mix(0.92, 0.78, snow);
