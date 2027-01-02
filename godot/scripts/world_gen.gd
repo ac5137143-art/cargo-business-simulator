@@ -166,7 +166,7 @@ func _build_mesh() -> void:
 				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
 				for v in tri:
 					st.set_color(_color_for(v, n.y))
-					st.set_uv(Vector2(v.x, v.z) / 6.0)
+					st.set_uv(Vector2(v.x, v.z) / 4.0)
 					st.set_normal(n)
 					st.add_vertex(v)
 	mesh_instance = MeshInstance3D.new()
@@ -176,32 +176,46 @@ func _build_mesh() -> void:
 	mat.roughness = 0.95
 	mat.albedo_texture = _ground_texture()
 	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	mat.albedo_color = Color(1, 1, 1)
+	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mesh_instance.material_override = mat
 	add_child(mesh_instance)
 
-## Процедурная деталь-текстура земли (трава/почва), бесшовная, 256×256.
+## Процедурная текстура земли (трава/почва), бесшовная, 512×512, контрастная.
 static func _ground_texture() -> ImageTexture:
-	var sz := 256
+	var sz := 512
 	var img := Image.create(sz, sz, false, Image.FORMAT_RGB8)
-	var n := FastNoiseLite.new()
-	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	n.fractal_type = FastNoiseLite.FRACTAL_FBM
-	n.fractal_octaves = 4
-	n.frequency = 0.045
-	n.seed = 1337
-	var n2 := FastNoiseLite.new()
-	n2.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	n2.frequency = 0.16
-	n2.seed = 77
+	var n_big := FastNoiseLite.new()
+	n_big.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n_big.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n_big.fractal_octaves = 3
+	n_big.frequency = 0.012
+	n_big.seed = 1337
+	var n_mid := FastNoiseLite.new()
+	n_mid.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n_mid.frequency = 0.05
+	n_mid.seed = 77
+	var n_fine := FastNoiseLite.new()
+	n_fine.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n_fine.frequency = 0.22
+	n_fine.seed = 4242
 	for y in sz:
 		for x in sz:
-			var v := n.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
-			var v2 := n2.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
-			var c := 0.55 + v * 0.30 + v2 * 0.15
-			c = clampf(c, 0.0, 1.0)
-			# лёгкий зеленовато-бурый оттенок
-			img.set_pixel(x, y, Color(c * 0.94, c, c * 0.86))
+			# крупные пятна травы/почвы + средние + мелкая «травинка»
+			var big := n_big.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var mid := n_mid.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var fine := n_fine.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			# база: светлая трава → тёмная трава → земля
+			var c := 0.55 + (big - 0.5) * 0.75 + (mid - 0.5) * 0.45 + (fine - 0.5) * 0.55
+			if big < 0.42:
+				# проплешины земли
+				var dirt := clampf((0.42 - big) / 0.12, 0.0, 1.0)
+				c = lerpf(c, 0.72 + (fine - 0.5) * 0.5, dirt)
+				img.set_pixel(x, y, Color(clampf(c * 0.95, 0.0, 1.0), clampf(c * 0.78, 0.0, 1.0), clampf(c * 0.55, 0.0, 1.0)))
+			else:
+				c = clampf(c, 0.0, 1.0)
+				img.set_pixel(x, y, Color(clampf(c * 0.80, 0.0, 1.0), clampf(c * 1.0, 0.0, 1.0), clampf(c * 0.62, 0.0, 1.0)))
 	img.generate_mipmaps()
 	return ImageTexture.create_from_image(img)
 

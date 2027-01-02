@@ -5,12 +5,14 @@ const WorldGen := preload("res://scripts/world_gen.gd")
 const Vehicle := preload("res://scripts/vehicle.gd")
 const Cargo := preload("res://scripts/cargo.gd")
 const GameState := preload("res://scripts/game_state.gd")
+const TouchControls := preload("res://scripts/touch_controls.gd")
 
 var world: Node3D
 var truck: RigidBody3D
 var cam: Camera3D
 var hud: Label
 var state: Node
+var touch: CanvasLayer
 var cargo_nodes: Array = []
 var cam_yaw := 0.0
 var cam_pitch := 0.28
@@ -38,6 +40,7 @@ func _ready() -> void:
 	_spawn_cargo()
 	_spawn_camera()
 	_spawn_hud()
+	_spawn_touch()
 	state.reset_job()
 	state.set_message("Погрузи 3 ящика и доставь в зелёную зону")
 
@@ -137,6 +140,21 @@ func _spawn_camera() -> void:
 	add_child(cam)
 	cam.current = true
 
+func _spawn_touch() -> void:
+	touch = TouchControls.new()
+	add_child(touch)
+	touch.steer_changed.connect(func(v): pass)
+	touch.throttle_changed.connect(func(v): pass)
+	touch.brake_changed.connect(func(v): pass)
+	touch.view_toggled.connect(func(): first_person = not first_person)
+	# подсказка на HUD исчезает при первом касании
+	touch.steer_changed.connect(_touch_started)
+	touch.throttle_changed.connect(_touch_started)
+
+var touched := false
+func _touch_started(_v) -> void:
+	touched = true
+
 func _spawn_hud() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
@@ -157,15 +175,19 @@ func _process(delta: float) -> void:
 func _poll_keys() -> void:
 	if not truck:
 		return
+	# клавиатура
 	var kb := Input.get_vector("ui_left", "ui_right", "ui_down", "ui_up")
-	truck.steer = kb.x
-	truck.throttle = -kb.y
+	# тач-управление имеет приоритет, если на него нажимали
+	var t_steer: float = touch.steer if touch else 0.0
+	var t_thr: float = touch.throttle if touch else 0.0
+	var t_brk: float = touch.brake if touch else 0.0
+	var steer_in: float = t_steer if absf(t_steer) > 0.01 else kb.x
+	var thr_in: float = t_thr if t_thr > 0.01 else -kb.y
 	if Input.is_key_pressed(KEY_SPACE):
-		truck.brake = 1.0
-	else:
-		truck.brake = 0.0
-	if Input.is_key_pressed(KEY_F):
-		pass
+		t_brk = 1.0
+	truck.steer = steer_in
+	truck.throttle = thr_in
+	truck.brake = t_brk
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
@@ -243,4 +265,5 @@ func _hud() -> void:
 		var d: Vector2 = state.POINTS[state.dest_idx]
 		var dist: float = Vector2(truck.global_position.x, truck.global_position.z).distance_to(d)
 		var msg: String = state.message_text if state.message_timer > 0.0 else ""
-		hud.text = "%.0f км/ч   $%.0f   до зоны: %.0f м   лимит: %.0f с\n%s\n[WASD — ехать, V — вид, Space — тормоз]" % [kmh, state.money, dist, maxf(0.0, state.job_limit - state.job_time), msg]
+		var hint := "" if touched else "\nWASD/стрелки — ехать, V — вид, Space — тормоз; на телефоне: руль слева, педали справа, свайп — камера"
+		hud.text = "%.0f км/ч   $%.0f   до зоны: %.0f м   лимит: %.0f с\n%s%s" % [kmh, state.money, dist, maxf(0.0, state.job_limit - state.job_time), msg, hint]
