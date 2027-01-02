@@ -1,0 +1,44 @@
+name: gdstep1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  imp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch scripts
+        run: |
+          set -e
+          curl -sL https://paste.rs/sLc1j -o /tmp/g.b64
+          base64 -d /tmp/g.b64 | gunzip > /tmp/gd.tar
+          echo "f72d65605181c68873b45cde44dc7f8b95021076fb7cee1915d7cf74d7f77af2  /tmp/gd.tar" | sha256sum -c -
+          tar xf /tmp/gd.tar -C godot
+          echo OK
+      - name: Remove old engine sources (legacy)
+        run: |
+          git rm -r -q android core scripts world_pack.zip forest_assets.zip 2>/dev/null || true
+          rm -rf android core scripts world_pack.zip forest_assets.zip
+          ls
+      - name: Remove old-engine workflow
+        run: |
+          git rm -q .github/workflows/build.yml 2>/dev/null || true
+          ls .github/workflows
+      - name: Move old sources to legacy folder
+        run: |
+          git checkout HEAD -- android core scripts world_pack.zip forest_assets.zip 2>/dev/null || true
+          mkdir -p legacy
+          for d in android core scripts; do if [ -d "$d" ]; then git mv "$d" legacy/ 2>/dev/null || mv "$d" legacy/; fi; done
+          for f in world_pack.zip forest_assets.zip docs README.md; do if [ -e "$f" ]; then git mv "$f" legacy/ 2>/dev/null || mv "$f" legacy/; fi; done
+          ls legacy | head
+      - name: Commit
+        run: |
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
+          git add -A
+          git commit -m "Этап 1 (Godot): дороги, вода, лес, биомы, груз, заказы; старый движок убран в legacy/" || echo nothing
+          git push origin HEAD:main
