@@ -1,0 +1,31 @@
+name: gdfix1
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  imp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch fixes
+        run: |
+          set -e
+          curl -sL https://paste.rs/s3bWh -o /tmp/g.b64
+          base64 -d /tmp/g.b64 | gunzip > /tmp/gd.tar
+          echo "6af404616fb30f966efba5690c2d785b23b74ce4ee5d43cae93baedce041f772  /tmp/gd.tar" | sha256sum -c -
+          tar xf /tmp/gd.tar -C godot
+          echo FIX_OK
+      - name: Commit
+        run: |
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
+          git add -A godot
+          git commit -m "Фикс: альбомная ориентация, масса/подвеска машины, материал деревьев, текстура земли, туман" || echo nothing
+          git push origin HEAD:main
+          echo DONE
+      - name: Trigger build
+        run: echo "push triggers godot-apk"
