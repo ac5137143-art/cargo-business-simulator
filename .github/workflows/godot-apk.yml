@@ -27,8 +27,13 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Install Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Show preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+          ls "$ANDROID_HOME" || true
+          ls "$ANDROID_HOME/build-tools" || true
+          ls "$ANDROID_HOME/platforms" || true
 
       - name: Cache Godot editor and export templates
         id: gdcache
@@ -61,9 +66,9 @@ jobs:
           cp -r ~/godot-cache/templates/templates/* ~/.local/share/godot/export_templates/${GODOT_VERSION}/ || true
           ls -la ~/.local/share/godot/export_templates/${GODOT_VERSION}/ | head
 
-      - name: Set up Android SDK paths and keystore
+      - name: Set up keystore
         run: |
-          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
+          echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           keytool -genkeypair -v -keystore debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$PWD/debug.keystore" >> $GITHUB_ENV
@@ -80,17 +85,20 @@ jobs:
 
       - name: Export Android APK (debug)
         run: |
+          mkdir -p build
           cd godot
-          ~/godot-cache/godot --headless --path . --export-debug "Android" ../build/cargo-godot.apk 2>&1 | tail -30
-          ls -l ../build/ || true
+          ~/godot-cache/godot --headless --path . --export-debug "Android" "$GITHUB_WORKSPACE/build/cargo-godot.apk" 2>&1 | tail -30
+          ls -l "$GITHUB_WORKSPACE/build" || true
 
       - name: Upload artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cargo-godot-apk
           path: build/cargo-godot.apk
 
-      - name: Publish release latest
+      - name: Publish release latest-godot
+        if: success()
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest-godot
