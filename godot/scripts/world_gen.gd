@@ -166,6 +166,7 @@ func _build_mesh() -> void:
 				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
 				for v in tri:
 					st.set_color(_color_for(v, n.y))
+					st.set_uv(Vector2(v.x, v.z) / 6.0)
 					st.set_normal(n)
 					st.add_vertex(v)
 	mesh_instance = MeshInstance3D.new()
@@ -173,8 +174,36 @@ func _build_mesh() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.95
+	mat.albedo_texture = _ground_texture()
+	mat.uv1_scale = Vector3(1.0, 1.0, 1.0)
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	mesh_instance.material_override = mat
 	add_child(mesh_instance)
+
+## Процедурная деталь-текстура земли (трава/почва), бесшовная, 256×256.
+static func _ground_texture() -> ImageTexture:
+	var sz := 256
+	var img := Image.create(sz, sz, false, Image.FORMAT_RGB8)
+	var n := FastNoiseLite.new()
+	n.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n.fractal_type = FastNoiseLite.FRACTAL_FBM
+	n.fractal_octaves = 4
+	n.frequency = 0.045
+	n.seed = 1337
+	var n2 := FastNoiseLite.new()
+	n2.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	n2.frequency = 0.16
+	n2.seed = 77
+	for y in sz:
+		for x in sz:
+			var v := n.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var v2 := n2.get_noise_2d(float(x), float(y)) * 0.5 + 0.5
+			var c := 0.55 + v * 0.30 + v2 * 0.15
+			c = clampf(c, 0.0, 1.0)
+			# лёгкий зеленовато-бурый оттенок
+			img.set_pixel(x, y, Color(c * 0.94, c, c * 0.86))
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
 
 func _color_for(v: Vector3, up: float) -> Color:
 	var h := v.y
@@ -339,7 +368,13 @@ func _build_trees() -> void:
 		mm.set_instance_transform(i, list[i])
 	trees = MultiMeshInstance3D.new()
 	trees.multimesh = mm
+	# без материала Godot рисует меш белым: включаем вершинные цвета
+	var tree_mat := StandardMaterial3D.new()
+	tree_mat.vertex_color_use_as_albedo = true
+	tree_mat.roughness = 0.9
+	trees.material_override = tree_mat
 	trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	trees.visibility_range_end = 600.0
 	add_child(trees)
 
 func delivery_point(i: int) -> Vector3:

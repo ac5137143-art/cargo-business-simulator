@@ -61,9 +61,10 @@ func _spawn_sun() -> void:
 	e.sky = sky
 	e.tonemap_mode = Environment.TONE_MAPPER_ACES
 	e.glow_enabled = true
+	e.glow_intensity = 0.4
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.72, 0.80, 0.90)
-	e.fog_density = 0.0016
+	e.fog_density = 0.0006
 	env.environment = e
 	add_child(env)
 
@@ -71,12 +72,13 @@ func _spawn_truck() -> void:
 	truck = Vehicle.new()
 	truck.name = "Truck"
 	add_child(truck)
-	truck.position = Vector3(0.0, world.height_at(0.0, 0.0) + 1.2, 0.0)
+	truck.position = Vector3(0.0, world.height_at(0.0, 0.0) + 0.6, 0.0)
 	var cs := CollisionShape3D.new()
 	var box := BoxShape3D.new()
-	box.size = Vector3(1.8, 0.9, 4.4)
+	box.size = Vector3(1.8, 0.95, 4.3)
 	cs.shape = box
-	cs.position = Vector3(0.0, 0.05, 0.0)
+	# кузов висит над землёй: колёса (низ = y 0) касаются земли, а коробка — выше
+	cs.position = Vector3(0.0, 0.62, 0.0)
 	truck.add_child(cs)
 	var path := "res://assets/models/pickup-truck-a34bf2.glb"
 	if ResourceLoader.exists(path):
