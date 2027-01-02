@@ -1,0 +1,29 @@
+name: gdfix2
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  imp:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch fixes
+        run: |
+          set -e
+          curl -sL https://paste.rs/8zaJE -o /tmp/g.b64
+          base64 -d /tmp/g.b64 | gunzip > /tmp/gd.tar
+          echo "3c3965703ef4516dda245672ab9b5473f570270290d44bbc2cae2d059b893b29  /tmp/gd.tar" | sha256sum -c -
+          tar xf /tmp/gd.tar -C godot
+          echo FIX_OK
+      - name: Commit
+        run: |
+          git config user.email ci@users.noreply.github.com
+          git config user.name ci
+          git add -A godot
+          git commit -m "Сенсорное управление (руль/педали/вид) + контрастная текстура земли" || echo nothing
+          git push origin HEAD:main
+          echo DONE
