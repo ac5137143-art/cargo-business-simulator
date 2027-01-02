@@ -1,10 +1,12 @@
 extends Node3D
-## Процедурный мир: рельеф 1000×1000 м, дорожная сеть из 12 узлов, горы/озёра/реки.
-## Порт core/src/world_map.rs (формула проверена на старом движке).
+## Процедурный мир: рельеф 1000×1000 м, дорожная сеть из 12 узлов, горы/озёра/реки,
+## дорожные ленты, вода, лес (MultiMesh) и площадки-города у узлов.
 
 const TILE := 1000.0
 const RES := 201
 const WATER_Y := -1.1
+const ROAD_W := 8.0
+const ROAD_SEG := 48
 
 const NODES: Array[Vector2] = [
 	Vector2(0, 0), Vector2(0, 90), Vector2(1600, 0), Vector2(0, -2400), Vector2(-3200, 0),
@@ -21,7 +23,11 @@ var noise_c: FastNoiseLite
 var heights: PackedFloat32Array
 var mesh_instance: MeshInstance3D
 var body: StaticBody3D
+var roads: MeshInstance3D
+var water: MeshInstance3D
+var trees: MultiMeshInstance3D
 var origin := Vector2.ZERO
+var cell := TILE / float(RES - 1)
 
 func _ready() -> void:
 	_setup_noise()
@@ -38,8 +44,7 @@ func _setup_noise() -> void:
 	noise_c = noise_a.duplicate()
 
 func _fbm(n: FastNoiseLite, x: float, z: float, s: float, o: float) -> float:
-	var v := n.get_noise_2d(x / s + o, z / s + o * 1.7)
-	return clampf(v * 0.5 + 0.5, 0.0, 1.0)
+	return clampf(n.get_noise_2d(x / s + o, z / s + o * 1.7) * 0.5 + 0.5, 0.0, 1.0)
 
 func _smoothstep(a: float, b: float, x: float) -> float:
 	var t := clampf((x - a) / (b - a), 0.0, 1.0)
@@ -75,7 +80,6 @@ func _edge_dist(e: int, x: float, z: float) -> Vector2:
 	var side := absf(p.x * -u.y + p.y * u.x - off) / sqrt(1.0 + slope * slope)
 	return Vector2(side, along - t * l)
 
-## Возвращает [расстояние до ближайшей дороги, продольная координата]
 func road_dist(x: float, z: float) -> float:
 	var best := 1.0e9
 	for e in EDGES.size():
@@ -83,6 +87,15 @@ func road_dist(x: float, z: float) -> float:
 		if d.x < best:
 			best = d.x
 	return best
+
+## Точка на оси дороги e в параметре t (0..1)
+func road_point(e: int, t: float) -> Vector2:
+	var c := _chord(e)
+	var a: Vector2 = c[0]
+	var u: Vector2 = c[1]
+	var l: float = c[2]
+	var off := _bend(e, t)
+	return a + u * l * t + Vector2(-u.y, u.x) * off
 
 func height_at(x: float, z: float) -> float:
 	var r := sqrt(x * x + z * z)
@@ -107,9 +120,17 @@ func height_at(x: float, z: float) -> float:
 	var base := road_h * (1.0 - k) + h * k
 	return base * _smoothstep(40.0, 140.0, town)
 
+func forest_density(x: float, z: float) -> float:
+	if road_dist(x, z) < 12.0:
+		return 0.0
+	var h := height_at(x, z)
+	if h < 1.5 or h > 70.0:
+		return 0.0
+	var t := _fbm(noise_b, x, z, 900.0, 17.0)
+	return clampf((t - 0.35) * 2.2, 0.0, 1.0)
+
 func build(center: Vector2) -> void:
 	origin = center - Vector2(TILE, TILE) * 0.5
-	var cell := TILE / float(RES - 1)
 	heights = PackedFloat32Array()
 	heights.resize(RES * RES)
 	for iz in RES:
@@ -117,10 +138,13 @@ func build(center: Vector2) -> void:
 			var x := origin.x + float(ix) * cell
 			var z := origin.y + float(iz) * cell
 			heights[ix * RES + iz] = height_at(x, z)
-	_build_mesh(cell)
-	_build_collision(cell)
+	_build_mesh()
+	_build_collision()
+	_build_roads()
+	_build_water()
+	_build_trees()
 
-func _build_mesh(cell: float) -> void:
+func _build_mesh() -> void:
 	if mesh_instance:
 		mesh_instance.queue_free()
 	var st := SurfaceTool.new()
@@ -137,10 +161,11 @@ func _build_mesh(cell: float) -> void:
 			var b := Vector3(x0 + cell, h10, z0)
 			var c := Vector3(x0, h01, z0 + cell)
 			var d := Vector3(x0 + cell, h11, z0 + cell)
-			for tri in [[a, b, c], [b, d, c]]:
+			# обход против часовой: нормаль вверх (иначе свет падает снизу и мир чёрный)
+			for tri in [[a, c, b], [b, c, d]]:
 				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
 				for v in tri:
-					st.set_color(_color_for(v.y, n.y))
+					st.set_color(_color_for(v, n.y))
 					st.set_normal(n)
 					st.add_vertex(v)
 	mesh_instance = MeshInstance3D.new()
@@ -151,18 +176,30 @@ func _build_mesh(cell: float) -> void:
 	mesh_instance.material_override = mat
 	add_child(mesh_instance)
 
-func _color_for(h: float, up: float) -> Color:
+func _color_for(v: Vector3, up: float) -> Color:
+	var h := v.y
 	if h < WATER_Y:
-		return Color(0.20, 0.27, 0.30)
-	var t := clampf(h / 90.0, 0.0, 1.0)
-	var grass := Color(0.24, 0.40, 0.18).lerp(Color(0.42, 0.50, 0.26), t)
-	if up < 0.78:
-		return grass.lerp(Color(0.44, 0.40, 0.34), clampf((0.78 - up) * 4.0, 0.0, 1.0))
-	if h > 68.0:
-		return grass.lerp(Color(0.90, 0.92, 0.96), clampf((h - 68.0) / 20.0, 0.0, 1.0))
+		return Color(0.12, 0.17, 0.20)
+	# биомы по расстоянию от центра: зелёный → сухой → снежный
+	var r := Vector2(v.x, v.z).length()
+	var grass := Color(0.24, 0.40, 0.18).lerp(Color(0.40, 0.48, 0.24), clampf(h / 60.0, 0.0, 1.0))
+	if v.x > 1800.0:
+		grass = grass.lerp(Color(0.60, 0.52, 0.30), clampf((v.x - 1800.0) / 1200.0, 0.0, 1.0))
+	elif v.x < -1800.0:
+		grass = grass.lerp(Color(0.48, 0.34, 0.16), clampf((-v.x - 1800.0) / 1200.0, 0.0, 1.0))
+	elif v.z < -1800.0:
+		grass = grass.lerp(Color(0.62, 0.64, 0.66), clampf((-v.z - 1800.0) / 1200.0, 0.0, 1.0))
+	var sand := Color(0.62, 0.56, 0.40)
+	if h < 2.2 and h > WATER_Y - 0.2:
+		grass = grass.lerp(sand, clampf((2.2 - h) / 2.0, 0.0, 1.0))
+	var rock := Color(0.42, 0.40, 0.36)
+	if up < 0.72:
+		grass = grass.lerp(rock, clampf((0.72 - up) * 3.5, 0.0, 1.0))
+	if h > 75.0:
+		grass = grass.lerp(Color(0.92, 0.94, 0.97), clampf((h - 75.0) / 25.0, 0.0, 1.0))
 	return grass
 
-func _build_collision(cell: float) -> void:
+func _build_collision() -> void:
 	if body:
 		body.queue_free()
 	body = StaticBody3D.new()
@@ -177,7 +214,137 @@ func _build_collision(cell: float) -> void:
 	body.add_child(cs)
 	add_child(body)
 
-## Точка доставки по индексу (мировые координаты)
+## Дорожные ленты вдоль всех рёбер (полилиния с боковым смещением)
+func _build_roads() -> void:
+	if roads:
+		roads.queue_free()
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for e in EDGES.size():
+		var left: Array[Vector3] = []
+		var right: Array[Vector3] = []
+		for i in ROAD_SEG + 1:
+			var t := float(i) / float(ROAD_SEG)
+			var p := road_point(e, t)
+			var p2 := road_point(e, minf(t + 0.01, 1.0))
+			var dir := (p2 - p).normalized()
+			if dir.length() < 0.01:
+				dir = Vector2(0, 1)
+			var side := Vector2(-dir.y, dir.x) * (ROAD_W * 0.5)
+			var l := p + side
+			var r := p - side
+			left.append(Vector3(l.x, height_at(l.x, l.y) + 0.12, l.y))
+			right.append(Vector3(r.x, height_at(r.x, r.y) + 0.12, r.y))
+		for i in ROAD_SEG:
+			for tri in [
+				[left[i], left[i + 1], right[i]],
+				[left[i + 1], right[i + 1], right[i]]
+			]:
+				var n: Vector3 = (tri[1] - tri[0]).cross(tri[2] - tri[0]).normalized()
+				if n.y < 0.0:
+					n = -n
+					tri = [tri[0], tri[2], tri[1]]
+				for v in tri:
+					st.set_color(Color(0.17, 0.18, 0.20))
+					st.set_normal(n)
+					st.add_vertex(v)
+	roads = MeshInstance3D.new()
+	roads.mesh = st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.85
+	roads.material_override = mat
+	add_child(roads)
+
+func _build_water() -> void:
+	if water:
+		water.queue_free()
+	water = MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(TILE, TILE)
+	water.mesh = pm
+	water.position = Vector3(origin.x + TILE * 0.5, WATER_Y, origin.y + TILE * 0.5)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.10, 0.28, 0.42, 0.72)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.roughness = 0.08
+	mat.metallic = 0.35
+	water.material_override = mat
+	add_child(water)
+
+func _tree_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# ствол
+	var trunk_h := 2.2
+	for i in 6:
+		var a0 := TAU * float(i) / 6.0
+		var a1 := TAU * float(i + 1) / 6.0
+		var r0 := Vector3(cos(a0), 0, sin(a0)) * 0.18
+		var r1 := Vector3(cos(a1), 0, sin(a1)) * 0.18
+		for tri in [
+			[r0, Vector3(0, trunk_h, 0), r1],
+			[r0 + Vector3(0, trunk_h, 0), r1 + Vector3(0, trunk_h, 0), Vector3(0, trunk_h, 0)]
+		]:
+			for v in tri:
+				st.set_color(Color(0.30, 0.21, 0.12))
+				st.set_normal((v - Vector3(0, trunk_h * 0.5, 0)).normalized())
+				st.add_vertex(v)
+	# крона — три конуса
+	for ring in 3:
+		var y0 := trunk_h * 0.55 + float(ring) * 1.5
+		var y1 := y0 + 2.4
+		var rad := 1.7 - float(ring) * 0.45
+		for i in 7:
+			var a0 := TAU * float(i) / 7.0 + float(ring)
+			var a1 := TAU * float(i + 1) / 7.0 + float(ring)
+			var p0 := Vector3(cos(a0) * rad, y0, sin(a0) * rad)
+			var p1 := Vector3(cos(a1) * rad, y0, sin(a1) * rad)
+			var apex := Vector3(0, y1, 0)
+			var col := Color(0.13, 0.30, 0.14).lerp(Color(0.20, 0.42, 0.18), float(ring) / 2.0)
+			for v in [p0, apex, p1]:
+				st.set_color(col)
+				st.set_normal((v - Vector3(0, y0, 0)).normalized())
+				st.add_vertex(v)
+	return st.commit()
+
+func _build_trees() -> void:
+	if trees:
+		trees.queue_free()
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _tree_mesh()
+	mm.instance_count = 1
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 12345
+	var list: Array[Transform3D] = []
+	var step := 9.0
+	var n := int(TILE / step)
+	for iz in n:
+		for ix in n:
+			var x := origin.x + float(ix) * step + rng.randf() * step
+			var z := origin.y + float(iz) * step + rng.randf() * step
+			if rng.randf() > forest_density(x, z):
+				continue
+			var y := height_at(x, z)
+			var s := 0.8 + rng.randf() * 0.9
+			var t := Transform3D(Basis().scaled(Vector3(s, s, s)).rotated(Vector3.UP, rng.randf() * TAU), Vector3(x, y, z))
+			list.append(t)
+			if list.size() >= 4000:
+				break
+		if list.size() >= 4000:
+			break
+	mm.instance_count = list.size()
+	for i in list.size():
+		mm.set_instance_transform(i, list[i])
+	trees = MultiMeshInstance3D.new()
+	trees.multimesh = mm
+	trees.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	add_child(trees)
+
 func delivery_point(i: int) -> Vector3:
 	var p: Vector2 = NODES[i % NODES.size()]
 	return Vector3(p.x, height_at(p.x, p.y), p.y)
+
+func node_count() -> int:
+	return NODES.size()

@@ -22,6 +22,10 @@ var handbrake := false
 
 var _steer_cur := 0.0
 var _wheel_nodes: Array[Node3D] = []
+var _model: Node3D
+var _steer_nodes: Array[Node3D] = [null, null]
+var _spin_nodes: Array[Node3D] = [null, null, null, null]
+var _spin_deg: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wheel_rest: Array[Vector3] = []
 var _wheel_spin: Array[float] = [0.0, 0.0, 0.0, 0.0]
 var _wheel_contact: Array[bool] = [false, false, false, false]
@@ -40,15 +44,21 @@ func _ready() -> void:
 	contact_monitor = false
 	can_sleep = false
 	_ray.exclude = [get_rid()]
-	_make_wheels()
 
-func _make_wheels() -> void:
-	for i in WHEEL_POS.size():
-		var n := Node3D.new()
-		n.name = "Wheel%d" % i
-		add_child(n)
-		_wheel_nodes.append(n)
-		_wheel_rest.append(WHEEL_POS[i])
+## Привязать GLB-модель: её собственные узлы колёс вращаем вместо цилиндров.
+func bind_model(root: Node3D) -> void:
+	_model = root
+	var names := ["steer-fl", "steer-fr", "wheel-fl", "wheel-fr", "wheel-rl", "wheel-rr"]
+	var found := {}
+	for n in root.find_children("*", "Node3D", true, false):
+		found[n.name] = n
+	_steer_nodes[0] = found.get("steer-fl")
+	_steer_nodes[1] = found.get("steer-fr")
+	_spin_nodes[0] = found.get("wheel-fl")
+	_spin_nodes[1] = found.get("wheel-fr")
+	_spin_nodes[2] = found.get("wheel-rl")
+	_spin_nodes[3] = found.get("wheel-rr")
+	print("vehicle: model wheels bound: ", _steer_nodes, _spin_nodes)
 
 func _physics_process(delta: float) -> void:
 	_drive(delta)
@@ -106,15 +116,28 @@ func _drive(delta: float) -> void:
 		apply_force(wheel_fwd * long_f + wheel_side * lat_f, hit_pos - global_position)
 
 func _update_visuals(delta: float) -> void:
-	for i in _wheel_nodes.size():
-		var n := _wheel_nodes[i]
-		var p := _wheel_rest[i] + Vector3(0.0, -rest_len + 0.12, 0.0)
-		if _wheel_contact[i]:
-			p.y = -rest_len + 0.12
-		n.position = p
-		if i < 2:
-			n.rotation = Vector3(0.0, _steer_cur, 0.0)
-		_wheel_spin[i] = fmod(_wheel_spin[i] - _wheel_vel[i] * delta / wheel_radius, TAU)
-		var w := n.get_node_or_null("Mesh")
-		if w:
-			w.rotation.x = _wheel_spin[i]
+	# поворот руля (передние колёса)
+	for i in 2:
+		var st: Node3D = _steer_nodes[i]
+		if st:
+			st.rotation.y = _steer_cur
+	# вращение колёс
+	for i in 4:
+		var wn: Node3D = _spin_nodes[i]
+		if wn == null:
+			continue
+		var v: float = _wheel_vel[i]
+		_spin_deg[i] = fmod(_spin_deg[i] - v * delta / wheel_radius * 57.29578, 360.0)
+		wn.rotation.x = deg_to_rad(_spin_deg[i])
+	# если модели нет — крутим цилиндры-заглушки
+	if _spin_nodes[0] == null:
+		for i in _wheel_nodes.size():
+			var n: Node3D = _wheel_nodes[i]
+			var p: Vector3 = _wheel_rest[i] + Vector3(0.0, -rest_len + 0.12, 0.0)
+			n.position = p
+			if i < 2:
+				n.rotation = Vector3(0.0, _steer_cur, 0.0)
+			_wheel_spin[i] = fmod(_wheel_spin[i] - _wheel_vel[i] * delta / wheel_radius, TAU)
+			var w := n.get_node_or_null("Mesh")
+			if w:
+				w.rotation.x = _wheel_spin[i]
